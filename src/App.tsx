@@ -74,8 +74,8 @@ export default function App() {
     open: false,
     clickThrough: false,
   });
-  const [threshold, setThreshold] = useState(0.08);
-  const [sensitivity, setSensitivity] = useState(2.2);
+  const [threshold, setThreshold] = useState(0.25);
+  const [sensitivity, setSensitivity] = useState(1.8);
   const [copied, setCopied] = useState(false);
   const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
 
@@ -481,8 +481,10 @@ export default function App() {
 
             <div className="field-group">
               <div className="field-row">
-                <span>現在のマイク音量 (RMS)</span>
-                <span className="value-label">{Math.round(mic.volume * 100)}%</span>
+                <span>現在のマイク音量 (dBFS)</span>
+                <span className="value-label">
+                  {Math.round(mic.volume * 100)}% ({mic.volumeDb.toFixed(0)} dB)
+                </span>
               </div>
               <div className="meter-track" aria-label="マイク音量メーター">
                 <div
@@ -506,8 +508,8 @@ export default function App() {
                 <input
                   id="threshold-slider"
                   type="range"
-                  min={0.01}
-                  max={0.5}
+                  min={0.02}
+                  max={0.85}
                   step={0.01}
                   value={threshold}
                   onChange={(e) => setThreshold(Number(e.target.value))}
@@ -523,7 +525,7 @@ export default function App() {
                   id="sensitivity-slider"
                   type="range"
                   min={0.5}
-                  max={5}
+                  max={6}
                   step={0.1}
                   value={sensitivity}
                   onChange={(e) => setSensitivity(Number(e.target.value))}

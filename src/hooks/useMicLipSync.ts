@@ -11,6 +11,17 @@ interface UseMicLipSyncOptions {
   onMouthChange: (mouthOpen: number) => void;
 }
 
+const MIN_DB = -60;
+const MAX_DB = -10;
+
+function rmsToDb(rms: number): number {
+  return 20 * Math.log10(Math.max(rms, 1e-6));
+}
+
+function dbToNormalized(db: number): number {
+  return Math.max(0, Math.min(1, (db - MIN_DB) / (MAX_DB - MIN_DB)));
+}
+
 export function useMicLipSync({
   threshold,
   sensitivity,
@@ -20,6 +31,7 @@ export function useMicLipSync({
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>("");
   const [isRunning, setIsRunning] = useState(false);
   const [volume, setVolume] = useState(0);
+  const [volumeDb, setVolumeDb] = useState(MIN_DB);
   const [error, setError] = useState<string | null>(null);
 
   const streamRef = useRef<MediaStream | null>(null);
@@ -86,6 +98,7 @@ export function useMicLipSync({
     lastSentMouthRef.current = -1;
     setIsRunning(false);
     setVolume(0);
+    setVolumeDb(MIN_DB);
     onMouthChangeRef.current(0);
   }, []);
 
@@ -102,18 +115,12 @@ export function useMicLipSync({
       const targetDeviceId = deviceIdOverride ?? selectedDeviceId;
 
       try {
-        const audioConstraint: MediaTrackConstraints | boolean = targetDeviceId
-          ? {
-              deviceId: { exact: targetDeviceId },
-              echoCancellation: false,
-              noiseSuppression: false,
-              autoGainControl: false,
-            }
-          : {
-              echoCancellation: false,
-              noiseSuppression: false,
-              autoGainControl: false,
-            };
+        const audioConstraint: MediaTrackConstraints = {
+          ...(targetDeviceId ? { deviceId: { ideal: targetDeviceId } } : {}),
+          echoCancellation: false,
+          noiseSuppression: true,
+          autoGainControl: true,
+        };
 
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: audioConstraint,
@@ -121,11 +128,23 @@ export function useMicLipSync({
         });
 
         const audioCtx = new AudioContext();
+        if (audioCtx.state === "suspended") {
+          await audioCtx.resume();
+        }
+
         const source = audioCtx.createMediaStreamSource(stream);
         const analyser = audioCtx.createAnalyser();
         analyser.fftSize = 1024;
-        analyser.smoothingTimeConstant = 0.25;
+        analyser.smoothingTimeConstant = 0.2;
+
+        // Connect through a muted GainNode to destination so WebKit/WKWebView
+        // reliably pulls audio frames without producing speaker feedback.
+        const silentGain = audioCtx.createGain();
+        silentGain.gain.value = 0;
+
         source.connect(analyser);
+        analyser.connect(silentGain);
+        silentGain.connect(audioCtx.destination);
 
         streamRef.current = stream;
         audioCtxRef.current = audioCtx;
@@ -144,8 +163,11 @@ export function useMicLipSync({
             sumSquares += sample * sample;
           }
           const rms = Math.sqrt(sumSquares / buffer.length);
-          const normalizedVolume = Math.min(1, rms * 4.5);
+          const db = rmsToDb(rms);
+          const normalizedVolume = dbToNormalized(db);
+
           setVolume(normalizedVolume);
+          setVolumeDb(Math.max(MIN_DB, Math.min(0, db)));
 
           const gate = thresholdRef.current;
           const gain = sensitivityRef.current;
@@ -158,7 +180,7 @@ export function useMicLipSync({
 
           // Smooth attack & release so lip-sync feels natural.
           const current = smoothedMouthRef.current;
-          const factor = targetMouth > current ? 0.5 : 0.22;
+          const factor = targetMouth > current ? 0.55 : 0.24;
           let next = current + (targetMouth - current) * factor;
           if (next < 0.01) {
             next = 0;
@@ -198,6 +220,7 @@ export function useMicLipSync({
     setSelectedDeviceId,
     isRunning,
     volume,
+    volumeDb,
     error,
     start,
     stop,
