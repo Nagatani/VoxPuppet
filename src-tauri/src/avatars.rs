@@ -58,11 +58,79 @@ pub struct PartOffset {
 #[serde(rename_all = "camelCase")]
 pub struct AvatarOffsets {
     #[serde(default)]
+    pub back_hair: PartOffset,
+    #[serde(default)]
     pub base: PartOffset,
     #[serde(default)]
     pub eyes: PartOffset,
     #[serde(default)]
+    pub pupils: PartOffset,
+    #[serde(default)]
     pub mouth: PartOffset,
+    #[serde(default)]
+    pub front_hair: PartOffset,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParallaxRange {
+    pub x: f32,
+    pub y: f32,
+}
+
+fn default_tilt_deg() -> f32 {
+    6.0
+}
+fn default_parallax_back_hair() -> ParallaxRange {
+    ParallaxRange { x: -4.0, y: -2.0 }
+}
+fn default_parallax_base() -> ParallaxRange {
+    ParallaxRange { x: 4.0, y: 2.5 }
+}
+fn default_parallax_eyes() -> ParallaxRange {
+    ParallaxRange { x: 7.0, y: 4.5 }
+}
+fn default_parallax_pupils() -> ParallaxRange {
+    ParallaxRange { x: 13.0, y: 8.0 }
+}
+fn default_parallax_mouth() -> ParallaxRange {
+    ParallaxRange { x: 6.0, y: 4.0 }
+}
+fn default_parallax_front_hair() -> ParallaxRange {
+    ParallaxRange { x: 6.5, y: 3.5 }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AvatarTrackingConfig {
+    #[serde(default = "default_tilt_deg")]
+    pub tilt_deg: f32,
+    #[serde(default = "default_parallax_back_hair")]
+    pub back_hair: ParallaxRange,
+    #[serde(default = "default_parallax_base")]
+    pub base: ParallaxRange,
+    #[serde(default = "default_parallax_eyes")]
+    pub eyes: ParallaxRange,
+    #[serde(default = "default_parallax_pupils")]
+    pub pupils: ParallaxRange,
+    #[serde(default = "default_parallax_mouth")]
+    pub mouth: ParallaxRange,
+    #[serde(default = "default_parallax_front_hair")]
+    pub front_hair: ParallaxRange,
+}
+
+impl Default for AvatarTrackingConfig {
+    fn default() -> Self {
+        Self {
+            tilt_deg: default_tilt_deg(),
+            back_hair: default_parallax_back_hair(),
+            base: default_parallax_base(),
+            eyes: default_parallax_eyes(),
+            pupils: default_parallax_pupils(),
+            mouth: default_parallax_mouth(),
+            front_hair: default_parallax_front_hair(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -78,9 +146,15 @@ pub struct ExpressionOption {
 #[serde(rename_all = "camelCase")]
 pub struct LayeredParts {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub back_hair: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub eyes_open: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pupils: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eye_mask: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub eyes_blink: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,16 +163,22 @@ pub struct LayeredParts {
     pub mouth_half: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mouth_open: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub front_hair: Option<String>,
 }
 
 impl LayeredParts {
     fn is_empty(&self) -> bool {
-        self.base.is_none()
+        self.back_hair.is_none()
+            && self.base.is_none()
             && self.eyes_open.is_none()
+            && self.pupils.is_none()
+            && self.eye_mask.is_none()
             && self.eyes_blink.is_none()
             && self.mouth_closed.is_none()
             && self.mouth_half.is_none()
             && self.mouth_open.is_none()
+            && self.front_hair.is_none()
     }
 }
 
@@ -132,6 +212,7 @@ pub struct AvatarManifest {
     pub mode: AvatarMode,
     pub animation: AvatarAnimationConfig,
     pub offsets: AvatarOffsets,
+    pub tracking: AvatarTrackingConfig,
     pub expressions: Vec<ExpressionOption>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layered: Option<LayeredParts>,
@@ -158,6 +239,7 @@ struct RawAvatarConfig {
     mode: Option<String>,
     animation: Option<AvatarAnimationConfig>,
     offsets: Option<AvatarOffsets>,
+    tracking: Option<AvatarTrackingConfig>,
     expressions: Option<Vec<ExpressionOption>>,
 }
 
@@ -193,6 +275,7 @@ pub fn builtin_avatar_manifest() -> AvatarManifest {
         mode: AvatarMode::Builtin,
         animation: AvatarAnimationConfig::default(),
         offsets: AvatarOffsets::default(),
+        tracking: AvatarTrackingConfig::default(),
         expressions: default_expressions(),
         layered: None,
         layered_expressions: HashMap::new(),
@@ -358,6 +441,7 @@ fn scan_single_avatar(dir: &Path) -> Option<AvatarManifest> {
         mode: mode.clone(),
         animation: raw_config.animation.unwrap_or_default(),
         offsets: raw_config.offsets.unwrap_or_default(),
+        tracking: raw_config.tracking.unwrap_or_default(),
         expressions,
         layered: (mode == AvatarMode::Layered).then_some(root_layered),
         layered_expressions,
@@ -428,12 +512,16 @@ fn find_image(dir: &Path, stem: &str, url_prefix: &str, rel_prefix: &str) -> Opt
 
 fn scan_layered_parts(dir: &Path, url_prefix: &str, rel_prefix: &str) -> LayeredParts {
     LayeredParts {
+        back_hair: find_image(dir, "back_hair", url_prefix, rel_prefix),
         base: find_image(dir, "base", url_prefix, rel_prefix),
         eyes_open: find_image(dir, "eyes_open", url_prefix, rel_prefix),
+        pupils: find_image(dir, "pupils", url_prefix, rel_prefix),
+        eye_mask: find_image(dir, "eye_mask", url_prefix, rel_prefix),
         eyes_blink: find_image(dir, "eyes_blink", url_prefix, rel_prefix),
         mouth_closed: find_image(dir, "mouth_closed", url_prefix, rel_prefix),
         mouth_half: find_image(dir, "mouth_half", url_prefix, rel_prefix),
         mouth_open: find_image(dir, "mouth_open", url_prefix, rel_prefix),
+        front_hair: find_image(dir, "front_hair", url_prefix, rel_prefix),
     }
 }
 
@@ -534,10 +622,20 @@ fn export_layered_template(avatars_dir: &Path) -> Result<String, String> {
 </svg>"##;
 
     let eyes_open_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
-  <ellipse cx="118" cy="166" rx="14" ry="18" fill="#1e293b" />
-  <circle cx="113" cy="159" r="5" fill="#ffffff" />
-  <ellipse cx="202" cy="166" rx="14" ry="18" fill="#1e293b" />
-  <circle cx="197" cy="159" r="5" fill="#ffffff" />
+  <ellipse cx="118" cy="166" rx="18" ry="20" fill="#ffffff" stroke="#1e293b" stroke-width="4" />
+  <ellipse cx="202" cy="166" rx="18" ry="20" fill="#ffffff" stroke="#1e293b" stroke-width="4" />
+</svg>"##;
+
+    let pupils_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
+  <circle cx="118" cy="166" r="10" fill="#1e293b" />
+  <circle cx="114" cy="161" r="3.5" fill="#ffffff" />
+  <circle cx="202" cy="166" r="10" fill="#1e293b" />
+  <circle cx="198" cy="161" r="3.5" fill="#ffffff" />
+</svg>"##;
+
+    let eye_mask_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
+  <ellipse cx="118" cy="166" rx="16" ry="18" fill="#000000" />
+  <ellipse cx="202" cy="166" rx="16" ry="18" fill="#000000" />
 </svg>"##;
 
     let eyes_blink_svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
@@ -575,9 +673,19 @@ fn export_layered_template(avatars_dir: &Path) -> Result<String, String> {
     "idleBobAmplitude": 2.5,
     "talkBounce": 6.0
   },
+  "tracking": {
+    "tiltDeg": 6.0,
+    "backHair": { "x": -4, "y": -2 },
+    "base": { "x": 4, "y": 2.5 },
+    "eyes": { "x": 7, "y": 4.5 },
+    "pupils": { "x": 13, "y": 8 },
+    "mouth": { "x": 6, "y": 4 },
+    "frontHair": { "x": 6.5, "y": 3.5 }
+  },
   "offsets": {
     "base": { "x": 0, "y": 0 },
     "eyes": { "x": 0, "y": 0 },
+    "pupils": { "x": 0, "y": 0 },
     "mouth": { "x": 0, "y": 0 }
   }
 }
@@ -585,14 +693,20 @@ fn export_layered_template(avatars_dir: &Path) -> Result<String, String> {
 
     let readme = "VoxPuppet パーツ重ね合わせテンプレート\n\n\
 各ファイル（PNG / WebP / SVG / GIF / APNG 対応）を同じキャンバスサイズで差し替えてください。\n\
+- back_hair.png : 後ろ髪（任意・視線追従時に逆方向へ視差移動）\n\
 - base.png : 顔・体のベース\n\
-- eyes_open.png / eyes_blink.png : 目（開き・まばたき）\n\
+- eyes_open.png / eyes_blink.png : 目（白目・まばたき）\n\
+- pupils.png : 黒目・瞳（任意・配置するとマウス視線に大きく追従）\n\
+- eye_mask.png : 白目マスク（任意・pupils が白目からはみ出ないようクリッピング）\n\
 - mouth_closed.png / mouth_half.png / mouth_open.png : 口（閉じ・半開き・全開）\n\
+- front_hair.png : 前髪（任意・最前面レイヤー）\n\
 - expr_<表情ID>/ : 表情ごとに上書きしたいパーツのみ配置\n\
-- avatar.json : 名前・揺れ・オフセット・独自表情の設定（任意）\n";
+- avatar.json : 名前・揺れ・パララックス移動量・オフセット・独自表情の設定（任意）\n";
 
     fs::write(dir.join("base.svg"), base_svg).map_err(|e| e.to_string())?;
     fs::write(dir.join("eyes_open.svg"), eyes_open_svg).map_err(|e| e.to_string())?;
+    fs::write(dir.join("pupils.svg"), pupils_svg).map_err(|e| e.to_string())?;
+    fs::write(dir.join("eye_mask.svg"), eye_mask_svg).map_err(|e| e.to_string())?;
     fs::write(dir.join("eyes_blink.svg"), eyes_blink_svg).map_err(|e| e.to_string())?;
     fs::write(dir.join("mouth_closed.svg"), mouth_closed_svg).map_err(|e| e.to_string())?;
     fs::write(dir.join("mouth_half.svg"), mouth_half_svg).map_err(|e| e.to_string())?;

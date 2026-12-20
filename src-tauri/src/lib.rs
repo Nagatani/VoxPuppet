@@ -70,6 +70,18 @@ fn set_expression(
 }
 
 #[tauri::command]
+fn set_tracking_config(
+    enabled: bool,
+    intensity: f32,
+    state: State<'_, SharedState>,
+    app: AppHandle,
+) -> AvatarState {
+    let updated = state.set_tracking_config(enabled, intensity);
+    let _ = app.emit("avatar-state-changed", &updated);
+    updated
+}
+
+#[tauri::command]
 fn list_avatars(state: State<'_, SharedState>) -> AvatarCatalog {
     state.catalog()
 }
@@ -189,6 +201,54 @@ fn get_overlay_status(app: AppHandle) -> OverlayStatus {
     }
 }
 
+fn spawn_cursor_tracker(state: SharedState, app_handle: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_millis(33));
+        let mut smooth_x: f32 = 0.0;
+        let mut smooth_y: f32 = 0.0;
+
+        loop {
+            interval.tick().await;
+
+            let snapshot = state.snapshot();
+            if !snapshot.tracking_enabled {
+                smooth_x = 0.0;
+                smooth_y = 0.0;
+                continue;
+            }
+
+            let Ok(pos) = app_handle.cursor_position() else {
+                continue;
+            };
+
+            let monitor = app_handle
+                .monitor_from_point(pos.x, pos.y)
+                .ok()
+                .flatten()
+                .or_else(|| app_handle.primary_monitor().ok().flatten());
+
+            let Some(mon) = monitor else {
+                continue;
+            };
+
+            let mon_pos = mon.position();
+            let mon_size = mon.size();
+            let w = mon_size.width.max(1) as f64;
+            let h = mon_size.height.max(1) as f64;
+
+            let target_x = (((pos.x - mon_pos.x as f64) / w) * 2.0 - 1.0).clamp(-1.0, 1.0) as f32;
+            let target_y = (((pos.y - mon_pos.y as f64) / h) * 2.0 - 1.0).clamp(-1.0, 1.0) as f32;
+
+            smooth_x += (target_x - smooth_x) * 0.28;
+            smooth_y += (target_y - smooth_y) * 0.28;
+
+            if let Some(updated) = state.set_look(smooth_x, smooth_y) {
+                let _ = app_handle.emit("avatar-state-changed", &updated);
+            }
+        }
+    });
+}
+
 fn spawn_avatar_watcher(avatars_dir: PathBuf, state: SharedState, app_handle: AppHandle) {
     std::thread::spawn(move || {
         let (tx, rx) = mpsc::channel::<notify::Result<Event>>();
@@ -290,7 +350,8 @@ pub fn run() {
                 server::run_server(server_state).await;
             });
 
-            spawn_avatar_watcher(avatars_dir, shared_state, app.handle().clone());
+            spawn_avatar_watcher(avatars_dir, shared_state.clone(), app.handle().clone());
+            spawn_cursor_tracker(shared_state, app.handle().clone());
 
             Ok(())
         })
@@ -299,6 +360,7 @@ pub fn run() {
             get_avatar_state,
             update_mouth,
             set_expression,
+            set_tracking_config,
             list_avatars,
             reload_avatars,
             select_avatar,

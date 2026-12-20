@@ -12,6 +12,10 @@ pub struct AvatarState {
     pub expression: String,
     pub avatar_id: String,
     pub avatar_revision: u64,
+    pub look_x: f32,
+    pub look_y: f32,
+    pub tracking_enabled: bool,
+    pub tracking_intensity: f32,
     pub updated_at: u64,
 }
 
@@ -22,6 +26,10 @@ impl Default for AvatarState {
             expression: "neutral".to_string(),
             avatar_id: BUILTIN_AVATAR_ID.to_string(),
             avatar_revision: 1,
+            look_x: 0.0,
+            look_y: 0.0,
+            tracking_enabled: true,
+            tracking_intensity: 1.0,
             updated_at: current_millis(),
         }
     }
@@ -33,6 +41,10 @@ pub struct AvatarStatePatch {
     pub mouth_open: Option<f32>,
     pub expression: Option<String>,
     pub avatar_id: Option<String>,
+    pub look_x: Option<f32>,
+    pub look_y: Option<f32>,
+    pub tracking_enabled: Option<bool>,
+    pub tracking_intensity: Option<f32>,
 }
 
 #[derive(Clone)]
@@ -147,6 +159,43 @@ impl SharedState {
         (next_catalog, updated_state)
     }
 
+    pub fn set_look(&self, x: f32, y: f32) -> Option<AvatarState> {
+        let clamped_x = x.clamp(-1.0, 1.0);
+        let clamped_y = y.clamp(-1.0, 1.0);
+        let updated = {
+            let mut guard = self.inner.write().expect("AvatarState lock poisoned");
+            if !guard.tracking_enabled {
+                return None;
+            }
+            if (guard.look_x - clamped_x).abs() < 0.008 && (guard.look_y - clamped_y).abs() < 0.008 {
+                return None;
+            }
+            guard.look_x = clamped_x;
+            guard.look_y = clamped_y;
+            guard.updated_at = current_millis();
+            guard.clone()
+        };
+        let _ = self.tx.send(updated.clone());
+        Some(updated)
+    }
+
+    pub fn set_tracking_config(&self, enabled: bool, intensity: f32) -> AvatarState {
+        let clamped_intensity = intensity.clamp(0.0, 2.0);
+        let updated = {
+            let mut guard = self.inner.write().expect("AvatarState lock poisoned");
+            guard.tracking_enabled = enabled;
+            guard.tracking_intensity = clamped_intensity;
+            if !enabled {
+                guard.look_x = 0.0;
+                guard.look_y = 0.0;
+            }
+            guard.updated_at = current_millis();
+            guard.clone()
+        };
+        let _ = self.tx.send(updated.clone());
+        updated
+    }
+
     pub fn apply_patch(&self, patch: AvatarStatePatch) -> AvatarState {
         let updated = {
             let mut guard = self.inner.write().expect("AvatarState lock poisoned");
@@ -160,6 +209,22 @@ impl SharedState {
                 if self.catalog().avatars.iter().any(|a| a.id == avatar_id) {
                     guard.avatar_id = avatar_id;
                 }
+            }
+            if let Some(enabled) = patch.tracking_enabled {
+                guard.tracking_enabled = enabled;
+                if !enabled {
+                    guard.look_x = 0.0;
+                    guard.look_y = 0.0;
+                }
+            }
+            if let Some(intensity) = patch.tracking_intensity {
+                guard.tracking_intensity = intensity.clamp(0.0, 2.0);
+            }
+            if let Some(lx) = patch.look_x {
+                guard.look_x = lx.clamp(-1.0, 1.0);
+            }
+            if let Some(ly) = patch.look_y {
+                guard.look_y = ly.clamp(-1.0, 1.0);
             }
             guard.updated_at = current_millis();
             guard.clone()
