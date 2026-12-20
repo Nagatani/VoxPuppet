@@ -3,8 +3,22 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+pub const DEFAULT_AVATAR_ID: &str = "builtin-anime";
 pub const BUILTIN_AVATAR_ID: &str = "builtin-svg";
 const IMAGE_EXTENSIONS: [&str; 5] = ["png", "webp", "svg", "apng", "gif"];
+
+pub fn builtin_avatar_asset(file_name: &str) -> Option<&'static [u8]> {
+    match file_name {
+        "idle.webp" => Some(include_bytes!("../assets/default-avatar/idle.webp")),
+        "talk.webp" => Some(include_bytes!("../assets/default-avatar/talk.webp")),
+        "idle_blink.webp" => Some(include_bytes!("../assets/default-avatar/idle_blink.webp")),
+        "talk_blink.webp" => Some(include_bytes!("../assets/default-avatar/talk_blink.webp")),
+        "expr_happy.webp" => Some(include_bytes!("../assets/default-avatar/expr_happy.webp")),
+        "expr_surprised.webp" => Some(include_bytes!("../assets/default-avatar/expr_surprised.webp")),
+        "expr_angry.webp" => Some(include_bytes!("../assets/default-avatar/expr_angry.webp")),
+        _ => None,
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -268,10 +282,64 @@ pub fn default_expressions() -> Vec<ExpressionOption> {
     ]
 }
 
+pub fn builtin_anime_manifest() -> AvatarManifest {
+    let mut sprite_expressions = HashMap::new();
+    sprite_expressions.insert(
+        "happy".to_string(),
+        SpriteParts {
+            idle: Some("/builtin-avatar/expr_happy.webp".to_string()),
+            talk: Some("/builtin-avatar/talk.webp".to_string()),
+            idle_blink: Some("/builtin-avatar/expr_happy.webp".to_string()),
+            talk_blink: Some("/builtin-avatar/talk_blink.webp".to_string()),
+        },
+    );
+    sprite_expressions.insert(
+        "surprised".to_string(),
+        SpriteParts {
+            idle: Some("/builtin-avatar/expr_surprised.webp".to_string()),
+            talk: Some("/builtin-avatar/talk.webp".to_string()),
+            idle_blink: Some("/builtin-avatar/idle_blink.webp".to_string()),
+            talk_blink: Some("/builtin-avatar/talk_blink.webp".to_string()),
+        },
+    );
+    sprite_expressions.insert(
+        "angry".to_string(),
+        SpriteParts {
+            idle: Some("/builtin-avatar/expr_angry.webp".to_string()),
+            talk: Some("/builtin-avatar/talk.webp".to_string()),
+            idle_blink: Some("/builtin-avatar/idle_blink.webp".to_string()),
+            talk_blink: Some("/builtin-avatar/talk_blink.webp".to_string()),
+        },
+    );
+
+    AvatarManifest {
+        id: DEFAULT_AVATAR_ID.to_string(),
+        name: "デフォルト アニメアバター".to_string(),
+        mode: AvatarMode::Sprite,
+        animation: AvatarAnimationConfig {
+            idle_bob: true,
+            idle_bob_amplitude: 2.0,
+            talk_bounce: 5.5,
+        },
+        offsets: AvatarOffsets::default(),
+        tracking: AvatarTrackingConfig::default(),
+        expressions: default_expressions(),
+        layered: None,
+        layered_expressions: HashMap::new(),
+        sprite: Some(SpriteParts {
+            idle: Some("/builtin-avatar/idle.webp".to_string()),
+            talk: Some("/builtin-avatar/talk.webp".to_string()),
+            idle_blink: Some("/builtin-avatar/idle_blink.webp".to_string()),
+            talk_blink: Some("/builtin-avatar/talk_blink.webp".to_string()),
+        }),
+        sprite_expressions,
+    }
+}
+
 pub fn builtin_avatar_manifest() -> AvatarManifest {
     AvatarManifest {
         id: BUILTIN_AVATAR_ID.to_string(),
-        name: "デフォルト SVG アバター".to_string(),
+        name: "シンプル SVG アバター".to_string(),
         mode: AvatarMode::Builtin,
         animation: AvatarAnimationConfig::default(),
         offsets: AvatarOffsets::default(),
@@ -285,7 +353,7 @@ pub fn builtin_avatar_manifest() -> AvatarManifest {
 }
 
 pub fn scan_avatars(avatars_dir: &Path, revision: u64) -> AvatarCatalog {
-    let mut avatars = vec![builtin_avatar_manifest()];
+    let mut avatars = vec![builtin_anime_manifest(), builtin_avatar_manifest()];
 
     if let Ok(entries) = fs::read_dir(avatars_dir) {
         let mut subdirs: Vec<PathBuf> = entries
@@ -311,7 +379,10 @@ pub fn scan_avatars(avatars_dir: &Path, revision: u64) -> AvatarCatalog {
 
 fn scan_single_avatar(dir: &Path) -> Option<AvatarManifest> {
     let folder_name = dir.file_name()?.to_string_lossy().to_string();
-    if folder_name.starts_with('.') || folder_name == BUILTIN_AVATAR_ID {
+    if folder_name.starts_with('.')
+        || folder_name == BUILTIN_AVATAR_ID
+        || folder_name == DEFAULT_AVATAR_ID
+    {
         return None;
     }
 
@@ -793,8 +864,9 @@ mod tests {
         export_template(&root, "sprite").unwrap();
 
         let catalog = scan_avatars(&root, 1);
-        assert_eq!(catalog.avatars.len(), 3);
-        assert_eq!(catalog.avatars[0].id, BUILTIN_AVATAR_ID);
+        assert_eq!(catalog.avatars.len(), 4);
+        assert_eq!(catalog.avatars[0].id, DEFAULT_AVATAR_ID);
+        assert_eq!(catalog.avatars[1].id, BUILTIN_AVATAR_ID);
 
         let layered = catalog
             .avatars

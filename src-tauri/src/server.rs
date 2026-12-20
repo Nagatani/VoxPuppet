@@ -1,4 +1,4 @@
-use crate::avatars::{content_type_for, resolve_safe_asset_path};
+use crate::avatars::{builtin_avatar_asset, content_type_for, resolve_safe_asset_path};
 use crate::state::{AvatarStatePatch, SharedState};
 use axum::{
     extract::{
@@ -22,6 +22,7 @@ pub fn create_router(shared_state: SharedState) -> Router {
         .route("/overlay", get(overlay_handler))
         .route("/api/state", get(state_handler))
         .route("/api/avatars", get(avatars_handler))
+        .route("/builtin-avatar/{file_name}", get(builtin_asset_handler))
         .route("/avatars/{avatar_id}/{*file_path}", get(avatar_asset_handler))
         .route("/ws", get(ws_handler))
         .layer(CorsLayer::permissive())
@@ -56,6 +57,21 @@ async fn state_handler(State(state): State<SharedState>) -> impl IntoResponse {
 
 async fn avatars_handler(State(state): State<SharedState>) -> impl IntoResponse {
     Json(state.catalog())
+}
+
+async fn builtin_asset_handler(AxumPath(file_name): AxumPath<String>) -> Response {
+    let Some(bytes) = builtin_avatar_asset(&file_name) else {
+        return (StatusCode::NOT_FOUND, "Not Found").into_response();
+    };
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "image/webp"),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        bytes,
+    )
+        .into_response()
 }
 
 async fn avatar_asset_handler(

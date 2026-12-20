@@ -5,6 +5,7 @@ import { AvatarRenderer } from "./components/AvatarRenderer";
 import { useMicLipSync } from "./hooks/useMicLipSync";
 import {
   BUILTIN_AVATAR_ID,
+  DEFAULT_AVATAR_ID,
   DEFAULT_EXPRESSIONS,
   type AvatarCatalog,
   type AvatarManifest,
@@ -27,8 +28,42 @@ const DEFAULT_CATALOG: AvatarCatalog = {
   revision: 1,
   avatars: [
     {
+      id: DEFAULT_AVATAR_ID,
+      name: "デフォルト アニメアバター",
+      mode: "sprite",
+      animation: { idleBob: true, idleBobAmplitude: 2.0, talkBounce: 5.5 },
+      offsets: {},
+      expressions: DEFAULT_EXPRESSIONS,
+      sprite: {
+        idle: "/builtin-avatar/idle.webp",
+        talk: "/builtin-avatar/talk.webp",
+        idleBlink: "/builtin-avatar/idle_blink.webp",
+        talkBlink: "/builtin-avatar/talk_blink.webp",
+      },
+      spriteExpressions: {
+        happy: {
+          idle: "/builtin-avatar/expr_happy.webp",
+          talk: "/builtin-avatar/talk.webp",
+          idleBlink: "/builtin-avatar/expr_happy.webp",
+          talkBlink: "/builtin-avatar/talk_blink.webp",
+        },
+        surprised: {
+          idle: "/builtin-avatar/expr_surprised.webp",
+          talk: "/builtin-avatar/talk.webp",
+          idleBlink: "/builtin-avatar/idle_blink.webp",
+          talkBlink: "/builtin-avatar/talk_blink.webp",
+        },
+        angry: {
+          idle: "/builtin-avatar/expr_angry.webp",
+          talk: "/builtin-avatar/talk.webp",
+          idleBlink: "/builtin-avatar/idle_blink.webp",
+          talkBlink: "/builtin-avatar/talk_blink.webp",
+        },
+      },
+    },
+    {
       id: BUILTIN_AVATAR_ID,
-      name: "デフォルト SVG アバター",
+      name: "シンプル SVG アバター",
       mode: "builtin",
       animation: { idleBob: true, idleBobAmplitude: 2.5, talkBounce: 5 },
       offsets: {
@@ -64,7 +99,7 @@ export default function App() {
   const [avatarState, setAvatarState] = useState<AvatarState>({
     mouthOpen: 0,
     expression: "neutral",
-    avatarId: BUILTIN_AVATAR_ID,
+    avatarId: DEFAULT_AVATAR_ID,
     avatarRevision: 1,
     lookX: 0,
     lookY: 0,

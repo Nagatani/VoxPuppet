@@ -1,4 +1,4 @@
-use crate::avatars::{scan_avatars, AvatarCatalog, BUILTIN_AVATAR_ID};
+use crate::avatars::{scan_avatars, AvatarCatalog, DEFAULT_AVATAR_ID};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
@@ -24,7 +24,7 @@ impl Default for AvatarState {
         Self {
             mouth_open: 0.0,
             expression: "neutral".to_string(),
-            avatar_id: BUILTIN_AVATAR_ID.to_string(),
+            avatar_id: DEFAULT_AVATAR_ID.to_string(),
             avatar_revision: 1,
             look_x: 0.0,
             look_y: 0.0,
@@ -120,7 +120,7 @@ impl SharedState {
         let next_id = if exists {
             avatar_id
         } else {
-            BUILTIN_AVATAR_ID.to_string()
+            DEFAULT_AVATAR_ID.to_string()
         };
 
         let updated = {
@@ -148,7 +148,7 @@ impl SharedState {
         let updated_state = {
             let mut guard = self.inner.write().expect("AvatarState lock poisoned");
             if !next_catalog.avatars.iter().any(|a| a.id == guard.avatar_id) {
-                guard.avatar_id = BUILTIN_AVATAR_ID.to_string();
+                guard.avatar_id = DEFAULT_AVATAR_ID.to_string();
             }
             guard.avatar_revision = next_revision;
             guard.updated_at = current_millis();

@@ -105,6 +105,7 @@ export interface OverlayStatus {
   clickThrough: boolean;
 }
 
+export const DEFAULT_AVATAR_ID = "builtin-anime";
 export const BUILTIN_AVATAR_ID = "builtin-svg";
 
 export const DEFAULT_TRACKING_CONFIG: AvatarTrackingConfig = {
