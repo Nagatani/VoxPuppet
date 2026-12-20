@@ -22,6 +22,7 @@
         align-items: center;
         justify-content: center;
         background: transparent;
+        perspective: 900px;
       }
 
       .avatar-frame {
@@ -29,6 +30,8 @@
         width: min(92vw, 92vh);
         height: min(92vw, 92vh);
         filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.22));
+        transform-style: preserve-3d;
+        will-change: transform;
       }
 
       #builtin-avatar {
@@ -45,92 +48,142 @@
         will-change: transform;
       }
 
-      .custom-layer {
+      .custom-layer,
+      .mask-wrap {
         position: absolute;
         inset: 0;
         width: 100%;
         height: 100%;
-        object-fit: contain;
         user-select: none;
         -webkit-user-drag: none;
+      }
+
+      .custom-layer {
+        object-fit: contain;
         display: none;
+      }
+
+      .mask-wrap {
+        display: none;
+        mask-size: contain;
+        mask-repeat: no-repeat;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+        -webkit-mask-position: center;
       }
     </style>
   </head>
   <body>
     <main class="stage">
-      <div class="avatar-frame">
+      <div id="avatar-frame" class="avatar-frame">
         <!-- Built-in SVG dummy avatar -->
         <svg id="builtin-avatar" viewBox="0 0 320 320" role="img" aria-label="VoxPuppet Avatar">
           <g id="avatar-root">
-            <ellipse cx="160" cy="176" rx="112" ry="116" fill="#2d3142" />
-            <path d="M56 170 Q44 260 88 286 L232 286 Q276 260 264 170 Z" fill="#252838" />
-            <circle cx="62" cy="174" r="18" fill="#ffe0cc" stroke="#2d3142" stroke-width="4" />
-            <circle cx="258" cy="174" r="18" fill="#ffe0cc" stroke="#2d3142" stroke-width="4" />
-            <ellipse cx="160" cy="170" rx="98" ry="102" fill="#ffe6d5" stroke="#2d3142" stroke-width="5" />
-            <path
-              d="M64 148 Q74 66 160 64 Q246 66 256 148 Q228 118 202 132 Q186 98 160 124 Q134 98 118 132 Q92 118 64 148 Z"
-              fill="#3a3f5c"
-              stroke="#2d3142"
-              stroke-width="4"
-              stroke-linejoin="round"
-            />
-            <ellipse id="blush-l" cx="104" cy="194" rx="16" ry="9" fill="#ff8fa3" opacity="0.45" />
-            <ellipse id="blush-r" cx="216" cy="194" rx="16" ry="9" fill="#ff8fa3" opacity="0.45" />
+            <!-- Back hair -->
+            <g id="svg-back-hair">
+              <ellipse cx="160" cy="176" rx="112" ry="116" fill="#2d3142" />
+              <path d="M56 170 Q44 260 88 286 L232 286 Q276 260 264 170 Z" fill="#252838" />
+            </g>
+
+            <!-- Ears & Face base -->
+            <g id="svg-face-base">
+              <circle cx="62" cy="174" r="18" fill="#ffe0cc" stroke="#2d3142" stroke-width="4" />
+              <circle cx="258" cy="174" r="18" fill="#ffe0cc" stroke="#2d3142" stroke-width="4" />
+              <ellipse cx="160" cy="170" rx="98" ry="102" fill="#ffe6d5" stroke="#2d3142" stroke-width="5" />
+              <ellipse id="blush-l" cx="104" cy="194" rx="16" ry="9" fill="#ff8fa3" opacity="0.45" />
+              <ellipse id="blush-r" cx="216" cy="194" rx="16" ry="9" fill="#ff8fa3" opacity="0.45" />
+            </g>
+
+            <!-- Eyebrows -->
             <g id="brows" stroke="#2d3142" stroke-width="5" stroke-linecap="round" fill="none">
               <path id="brow-l" d="M100 138 Q118 130 134 138" />
               <path id="brow-r" d="M186 138 Q202 130 220 138" />
             </g>
-            <g id="eyes-neutral">
-              <ellipse cx="118" cy="166" rx="14" ry="18" fill="#2d3142" />
-              <circle cx="113" cy="159" r="5" fill="#ffffff" />
-              <circle cx="122" cy="172" r="2.5" fill="#ffffff" opacity="0.85" />
-              <ellipse cx="202" cy="166" rx="14" ry="18" fill="#2d3142" />
-              <circle cx="197" cy="159" r="5" fill="#ffffff" />
-              <circle cx="206" cy="172" r="2.5" fill="#ffffff" opacity="0.85" />
+
+            <!-- Eyes -->
+            <g id="svg-eyes-group">
+              <g id="eyes-neutral">
+                <ellipse cx="118" cy="166" rx="17" ry="19" fill="#ffffff" stroke="#2d3142" stroke-width="3.5" />
+                <ellipse cx="202" cy="166" rx="17" ry="19" fill="#ffffff" stroke="#2d3142" stroke-width="3.5" />
+                <g id="svg-pupils-neutral">
+                  <ellipse cx="118" cy="166" rx="10" ry="12" fill="#2d3142" />
+                  <circle cx="114" cy="161" r="4" fill="#ffffff" />
+                  <circle cx="121" cy="170" r="2" fill="#ffffff" opacity="0.85" />
+                  <ellipse cx="202" cy="166" rx="10" ry="12" fill="#2d3142" />
+                  <circle cx="198" cy="161" r="4" fill="#ffffff" />
+                  <circle cx="205" cy="170" r="2" fill="#ffffff" opacity="0.85" />
+                </g>
+              </g>
+              <g id="eyes-blink" display="none" stroke="#2d3142" stroke-width="5" stroke-linecap="round" fill="none">
+                <path d="M104 168 Q118 176 132 168" />
+                <path d="M188 168 Q202 176 216 168" />
+              </g>
+              <g id="eyes-happy" display="none" stroke="#2d3142" stroke-width="6" stroke-linecap="round" fill="none">
+                <path d="M102 172 Q118 150 134 172" />
+                <path d="M186 172 Q202 150 218 172" />
+              </g>
+              <g id="eyes-surprised" display="none">
+                <circle cx="118" cy="166" r="18" fill="#ffffff" stroke="#2d3142" stroke-width="5" />
+                <circle cx="202" cy="166" r="18" fill="#ffffff" stroke="#2d3142" stroke-width="5" />
+                <g id="svg-pupils-surprised">
+                  <circle cx="118" cy="166" r="8" fill="#2d3142" />
+                  <circle cx="114" cy="161" r="3" fill="#ffffff" />
+                  <circle cx="202" cy="166" r="8" fill="#2d3142" />
+                  <circle cx="198" cy="161" r="3" fill="#ffffff" />
+                </g>
+              </g>
+              <g id="eyes-angry" display="none">
+                <ellipse cx="118" cy="168" rx="16" ry="15" fill="#ffffff" stroke="#2d3142" stroke-width="4" />
+                <ellipse cx="202" cy="168" rx="16" ry="15" fill="#ffffff" stroke="#2d3142" stroke-width="4" />
+                <g id="svg-pupils-angry">
+                  <circle cx="118" cy="168" r="9" fill="#2d3142" />
+                  <circle cx="115" cy="164" r="3" fill="#ffffff" />
+                  <circle cx="202" cy="168" r="9" fill="#2d3142" />
+                  <circle cx="199" cy="164" r="3" fill="#ffffff" />
+                </g>
+              </g>
             </g>
-            <g id="eyes-blink" display="none" stroke="#2d3142" stroke-width="5" stroke-linecap="round" fill="none">
-              <path d="M104 168 Q118 176 132 168" />
-              <path d="M188 168 Q202 176 216 168" />
+
+            <!-- Mouth -->
+            <g id="svg-mouth-wrap">
+              <g id="mouth-group" transform="translate(160, 214)">
+                <path
+                  id="mouth-outer"
+                  d="M -20 0 Q 0 5 20 0"
+                  fill="none"
+                  stroke="#2d3142"
+                  stroke-width="5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <ellipse id="mouth-tongue" cx="0" cy="10" rx="12" ry="6" fill="#ff758f" display="none" />
+              </g>
             </g>
-            <g id="eyes-happy" display="none" stroke="#2d3142" stroke-width="6" stroke-linecap="round" fill="none">
-              <path d="M102 172 Q118 150 134 172" />
-              <path d="M186 172 Q202 150 218 172" />
-            </g>
-            <g id="eyes-surprised" display="none">
-              <circle cx="118" cy="166" r="18" fill="#ffffff" stroke="#2d3142" stroke-width="5" />
-              <circle cx="118" cy="166" r="8" fill="#2d3142" />
-              <circle cx="114" cy="161" r="3" fill="#ffffff" />
-              <circle cx="202" cy="166" r="18" fill="#ffffff" stroke="#2d3142" stroke-width="5" />
-              <circle cx="202" cy="166" r="8" fill="#2d3142" />
-              <circle cx="198" cy="161" r="3" fill="#ffffff" />
-            </g>
-            <g id="eyes-angry" display="none">
-              <ellipse cx="118" cy="168" rx="14" ry="14" fill="#2d3142" />
-              <circle cx="114" cy="164" r="4" fill="#ffffff" />
-              <ellipse cx="202" cy="168" rx="14" ry="14" fill="#2d3142" />
-              <circle cx="198" cy="164" r="4" fill="#ffffff" />
-            </g>
-            <g id="mouth-group" transform="translate(160, 214)">
+
+            <!-- Front hair / bangs -->
+            <g id="svg-front-hair">
               <path
-                id="mouth-outer"
-                d="M -20 0 Q 0 5 20 0"
-                fill="none"
+                d="M64 148 Q74 66 160 64 Q246 66 256 148 Q228 118 202 132 Q186 98 160 124 Q134 98 118 132 Q92 118 64 148 Z"
+                fill="#3a3f5c"
                 stroke="#2d3142"
-                stroke-width="5"
-                stroke-linecap="round"
+                stroke-width="4"
                 stroke-linejoin="round"
               />
-              <ellipse id="mouth-tongue" cx="0" cy="10" rx="12" ry="6" fill="#ff758f" display="none" />
             </g>
           </g>
         </svg>
 
         <!-- Custom image avatar (layered or sprite) -->
         <div id="custom-container" class="custom-container">
+          <img id="layer-back-hair" class="custom-layer" alt="" />
           <img id="layer-base" class="custom-layer" alt="" />
           <img id="layer-eyes" class="custom-layer" alt="" />
+          <div id="pupils-mask-wrap" class="mask-wrap">
+            <img id="layer-pupils" class="custom-layer" alt="" />
+          </div>
           <img id="layer-mouth" class="custom-layer" alt="" />
+          <img id="layer-front-hair" class="custom-layer" alt="" />
           <img id="sprite-img" class="custom-layer" alt="" />
         </div>
       </div>
@@ -140,14 +193,32 @@
       (() => {
         let targetMouth = 0;
         let currentMouth = 0;
+        let targetLookX = 0;
+        let targetLookY = 0;
+        let currentLookX = 0;
+        let currentLookY = 0;
+        let trackingEnabled = true;
+        let trackingIntensity = 1.0;
+
         let expression = "neutral";
         let avatarId = "builtin-svg";
         let catalogRevision = 0;
         let avatarsMap = new Map();
         let isBlinking = false;
 
+        const avatarFrame = document.getElementById("avatar-frame");
         const builtinSvg = document.getElementById("builtin-avatar");
         const root = document.getElementById("avatar-root");
+        const svgBackHair = document.getElementById("svg-back-hair");
+        const svgFaceBase = document.getElementById("svg-face-base");
+        const svgFrontHair = document.getElementById("svg-front-hair");
+        const svgBrows = document.getElementById("brows");
+        const svgEyesGroup = document.getElementById("svg-eyes-group");
+        const svgPupilsNeutral = document.getElementById("svg-pupils-neutral");
+        const svgPupilsSurprised = document.getElementById("svg-pupils-surprised");
+        const svgPupilsAngry = document.getElementById("svg-pupils-angry");
+        const svgMouthWrap = document.getElementById("svg-mouth-wrap");
+
         const browL = document.getElementById("brow-l");
         const browR = document.getElementById("brow-r");
         const blushL = document.getElementById("blush-l");
@@ -161,12 +232,26 @@
         const mouthTongue = document.getElementById("mouth-tongue");
 
         const customContainer = document.getElementById("custom-container");
+        const layerBackHair = document.getElementById("layer-back-hair");
         const layerBase = document.getElementById("layer-base");
         const layerEyes = document.getElementById("layer-eyes");
+        const pupilsMaskWrap = document.getElementById("pupils-mask-wrap");
+        const layerPupils = document.getElementById("layer-pupils");
         const layerMouth = document.getElementById("layer-mouth");
+        const layerFrontHair = document.getElementById("layer-front-hair");
         const spriteImg = document.getElementById("sprite-img");
 
-        function setImgUrl(el, path, offset) {
+        const DEFAULT_TRACKING = {
+          tiltDeg: 6.0,
+          backHair: { x: -4, y: -2 },
+          base: { x: 4, y: 2.5 },
+          eyes: { x: 7, y: 4.5 },
+          pupils: { x: 13, y: 8 },
+          mouth: { x: 6, y: 4 },
+          frontHair: { x: 6.5, y: 3.5 },
+        };
+
+        function setImgUrl(el, path, tx, ty) {
           if (!path) {
             el.style.display = "none";
             if (el.dataset.currentPath) {
@@ -181,11 +266,7 @@
             el.dataset.currentPath = versioned;
           }
           el.style.display = "block";
-          if (offset && (offset.x || offset.y)) {
-            el.style.transform = `translate(${offset.x || 0}px, ${offset.y || 0}px)`;
-          } else {
-            el.style.transform = "";
-          }
+          el.style.transform = `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px)`;
         }
 
         function getActiveManifest() {
@@ -279,42 +360,106 @@
           }
         }
 
-        function updateCustomAvatar(manifest, open) {
+        function updateBuiltinGaze(lx, ly) {
+          const t = (x, y) => `translate(${x.toFixed(2)}, ${y.toFixed(2)})`;
+          svgBackHair.setAttribute("transform", t(-lx * 4, -ly * 2));
+          svgFaceBase.setAttribute("transform", t(lx * 3, ly * 2));
+          svgBrows.setAttribute("transform", t(lx * 5.5, ly * 3.5));
+          svgEyesGroup.setAttribute("transform", t(lx * 5, ly * 3));
+          const pupilDelta = t(lx * 6, ly * 4);
+          svgPupilsNeutral.setAttribute("transform", pupilDelta);
+          svgPupilsSurprised.setAttribute("transform", pupilDelta);
+          svgPupilsAngry.setAttribute("transform", pupilDelta);
+          svgMouthWrap.setAttribute("transform", t(lx * 4.5, ly * 3));
+          svgFrontHair.setAttribute("transform", t(lx * 5.5, ly * 3));
+        }
+
+        function updateCustomAvatar(manifest, open, lx, ly) {
           builtinSvg.style.display = "none";
           customContainer.style.display = "block";
           const offsets = manifest.offsets || {};
+          const tr = manifest.tracking || DEFAULT_TRACKING;
+          const off = (key) => offsets[key] || { x: 0, y: 0 };
+          const par = (key) => tr[key] || DEFAULT_TRACKING[key] || { x: 0, y: 0 };
 
           if (manifest.mode === "layered") {
-            setImgUrl(spriteImg, null);
+            setImgUrl(spriteImg, null, 0, 0);
             const baseParts = manifest.layered || {};
             const exprParts = (manifest.layeredExpressions && manifest.layeredExpressions[expression]) || {};
-            const merged = {
-              base: exprParts.base || baseParts.base || null,
-              eyesOpen: exprParts.eyesOpen || baseParts.eyesOpen || null,
-              eyesBlink: exprParts.eyesBlink || baseParts.eyesBlink || null,
-              mouthClosed: exprParts.mouthClosed || baseParts.mouthClosed || null,
-              mouthHalf: exprParts.mouthHalf || baseParts.mouthHalf || null,
-              mouthOpen: exprParts.mouthOpen || baseParts.mouthOpen || null,
-            };
+            const pick = (k) => exprParts[k] || baseParts[k] || null;
 
-            const eyesUrl = isBlinking ? merged.eyesBlink || merged.eyesOpen : merged.eyesOpen;
-            let mouthUrl = merged.mouthClosed;
+            const backHairUrl = pick("backHair");
+            const baseUrl = pick("base");
+            const eyesOpenUrl = pick("eyesOpen");
+            const eyesBlinkUrl = pick("eyesBlink");
+            const pupilsUrl = pick("pupils");
+            const eyeMaskUrl = pick("eyeMask");
+            const mouthClosedUrl = pick("mouthClosed");
+            const mouthHalfUrl = pick("mouthHalf");
+            const mouthOpenUrl = pick("mouthOpen");
+            const frontHairUrl = pick("frontHair");
+
+            const eyesUrl = isBlinking ? eyesBlinkUrl || eyesOpenUrl : eyesOpenUrl;
+            let mouthUrl = mouthClosedUrl;
             if (open >= 0.45) {
-              mouthUrl = merged.mouthOpen || merged.mouthHalf || merged.mouthClosed;
+              mouthUrl = mouthOpenUrl || mouthHalfUrl || mouthClosedUrl;
             } else if (open >= 0.08) {
-              mouthUrl = merged.mouthHalf || merged.mouthOpen || merged.mouthClosed;
+              mouthUrl = mouthHalfUrl || mouthOpenUrl || mouthClosedUrl;
             }
 
-            setImgUrl(layerBase, merged.base, offsets.base);
-            setImgUrl(layerEyes, eyesUrl, offsets.eyes);
-            setImgUrl(layerMouth, mouthUrl, offsets.mouth);
+            const backX = off("backHair").x + lx * par("backHair").x;
+            const backY = off("backHair").y + ly * par("backHair").y;
+            const baseX = off("base").x + lx * par("base").x;
+            const baseY = off("base").y + ly * par("base").y;
+            const eyesX = off("eyes").x + lx * par("eyes").x;
+            const eyesY = off("eyes").y + ly * par("eyes").y;
+            const pupilsX = off("pupils").x + lx * par("pupils").x;
+            const pupilsY = off("pupils").y + ly * par("pupils").y;
+            const mouthX = off("mouth").x + lx * par("mouth").x;
+            const mouthY = off("mouth").y + ly * par("mouth").y;
+            const frontX = off("frontHair").x + lx * par("frontHair").x;
+            const frontY = off("frontHair").y + ly * par("frontHair").y;
+
+            setImgUrl(layerBackHair, backHairUrl, backX, backY);
+            setImgUrl(layerBase, baseUrl, baseX, baseY);
+            setImgUrl(layerEyes, eyesUrl, eyesX, eyesY);
+
+            const showPupils = Boolean(pupilsUrl && !isBlinking && expression !== "happy");
+            if (showPupils) {
+              pupilsMaskWrap.style.display = "block";
+              pupilsMaskWrap.style.transform = `translate(${eyesX.toFixed(2)}px, ${eyesY.toFixed(2)}px)`;
+              if (eyeMaskUrl) {
+                const maskCss = `url("${eyeMaskUrl}?v=${catalogRevision}")`;
+                if (pupilsMaskWrap.dataset.mask !== maskCss) {
+                  pupilsMaskWrap.style.maskImage = maskCss;
+                  pupilsMaskWrap.style.webkitMaskImage = maskCss;
+                  pupilsMaskWrap.dataset.mask = maskCss;
+                }
+              } else if (pupilsMaskWrap.dataset.mask) {
+                pupilsMaskWrap.style.maskImage = "";
+                pupilsMaskWrap.style.webkitMaskImage = "";
+                pupilsMaskWrap.dataset.mask = "";
+              }
+              setImgUrl(layerPupils, pupilsUrl, pupilsX - eyesX, pupilsY - eyesY);
+            } else {
+              pupilsMaskWrap.style.display = "none";
+              setImgUrl(layerPupils, null, 0, 0);
+            }
+
+            setImgUrl(layerMouth, mouthUrl, mouthX, mouthY);
+            setImgUrl(layerFrontHair, frontHairUrl, frontX, frontY);
             return;
           }
 
           if (manifest.mode === "sprite") {
-            setImgUrl(layerBase, null);
-            setImgUrl(layerEyes, null);
-            setImgUrl(layerMouth, null);
+            setImgUrl(layerBackHair, null, 0, 0);
+            setImgUrl(layerBase, null, 0, 0);
+            setImgUrl(layerEyes, null, 0, 0);
+            pupilsMaskWrap.style.display = "none";
+            setImgUrl(layerPupils, null, 0, 0);
+            setImgUrl(layerMouth, null, 0, 0);
+            setImgUrl(layerFrontHair, null, 0, 0);
+
             const baseSprite = manifest.sprite || {};
             const exprSprite = (manifest.spriteExpressions && manifest.spriteExpressions[expression]) || {};
             const merged = {
@@ -333,7 +478,9 @@
             } else {
               chosen = isBlinking ? merged.idleBlink || merged.idle : merged.idle;
             }
-            setImgUrl(spriteImg, chosen, offsets.base);
+            const sx = off("base").x + lx * par("base").x;
+            const sy = off("base").y + ly * par("base").y;
+            setImgUrl(spriteImg, chosen, sx, sy);
           }
         }
 
@@ -384,6 +531,18 @@
               if (typeof data.avatarId === "string") {
                 avatarId = data.avatarId;
               }
+              if (typeof data.trackingEnabled === "boolean") {
+                trackingEnabled = data.trackingEnabled;
+              }
+              if (typeof data.trackingIntensity === "number") {
+                trackingIntensity = data.trackingIntensity;
+              }
+              if (typeof data.lookX === "number") {
+                targetLookX = Math.max(-1, Math.min(1, data.lookX));
+              }
+              if (typeof data.lookY === "number") {
+                targetLookY = Math.max(-1, Math.min(1, data.lookY));
+              }
               if (typeof data.avatarRevision === "number" && data.avatarRevision !== catalogRevision) {
                 fetchCatalog();
               }
@@ -407,24 +566,34 @@
             currentMouth = targetMouth;
           }
 
+          const goalX = trackingEnabled ? targetLookX * trackingIntensity : 0;
+          const goalY = trackingEnabled ? targetLookY * trackingIntensity : 0;
+          currentLookX += (goalX - currentLookX) * 0.22;
+          currentLookY += (goalY - currentLookY) * 0.22;
+
           const manifest = getActiveManifest();
           const anim = (manifest && manifest.animation) || {
             idleBob: true,
             idleBobAmplitude: 2.5,
             talkBounce: 5.0,
           };
+          const tiltDeg = (manifest && manifest.tracking && manifest.tracking.tiltDeg) ?? 6.0;
 
           const idleBob = anim.idleBob ? Math.sin(time / 900) * (anim.idleBobAmplitude ?? 2.5) : 0;
           const talkBounce = currentMouth * -(anim.talkBounce ?? 5.0);
           const offsetY = (idleBob + talkBounce).toFixed(2);
+          const rotY = (currentLookX * tiltDeg).toFixed(2);
+          const rotX = (-currentLookY * tiltDeg * 0.75).toFixed(2);
+
+          avatarFrame.style.transform = `translateY(${offsetY}px) rotateY(${rotY}deg) rotateX(${rotX}deg)`;
 
           if (manifest) {
-            customContainer.style.transform = `translateY(${offsetY}px)`;
-            updateCustomAvatar(manifest, currentMouth);
+            updateCustomAvatar(manifest, currentMouth, currentLookX, currentLookY);
           } else {
             customContainer.style.display = "none";
             builtinSvg.style.display = "block";
-            root.setAttribute("transform", `translate(0, ${offsetY})`);
+            root.setAttribute("transform", "");
+            updateBuiltinGaze(currentLookX, currentLookY);
             updateBuiltinMouth(currentMouth);
           }
 
