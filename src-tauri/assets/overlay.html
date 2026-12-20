@@ -242,7 +242,7 @@
         const spriteImg = document.getElementById("sprite-img");
 
         const DEFAULT_TRACKING = {
-          tiltDeg: 6.0,
+          tiltDeg: 2.0,
           backHair: { x: -4, y: -2 },
           base: { x: 4, y: 2.5 },
           eyes: { x: 7, y: 4.5 },
@@ -399,7 +399,10 @@
             const mouthOpenUrl = pick("mouthOpen");
             const frontHairUrl = pick("frontHair");
 
-            const eyesUrl = isBlinking ? eyesBlinkUrl || eyesOpenUrl : eyesOpenUrl;
+            const eyesUrl =
+              isBlinking && (!exprParts.base || exprParts.eyesBlink)
+                ? eyesBlinkUrl || eyesOpenUrl
+                : eyesOpenUrl;
             let mouthUrl = mouthClosedUrl;
             if (open >= 0.45) {
               mouthUrl = mouthOpenUrl || mouthHalfUrl || mouthClosedUrl;
@@ -424,7 +427,10 @@
             setImgUrl(layerBase, baseUrl, baseX, baseY);
             setImgUrl(layerEyes, eyesUrl, eyesX, eyesY);
 
-            const showPupils = Boolean(pupilsUrl && !isBlinking && expression !== "happy");
+            const exprReplacesFullBase = Boolean(exprParts.base && !exprParts.pupils);
+            const showPupils = Boolean(
+              pupilsUrl && !isBlinking && !exprReplacesFullBase && expression !== "happy",
+            );
             if (showPupils) {
               pupilsMaskWrap.style.display = "block";
               pupilsMaskWrap.style.transform = `translate(${eyesX.toFixed(2)}px, ${eyesY.toFixed(2)}px)`;

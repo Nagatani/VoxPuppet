@@ -111,7 +111,10 @@ export function AvatarRenderer({
     const mouthOpenUrl = pick("mouthOpen");
     const frontHairUrl = pick("frontHair");
 
-    const eyesUrl = isBlinking ? eyesBlinkUrl ?? eyesOpenUrl : eyesOpenUrl;
+    const eyesUrl =
+      isBlinking && (!exprParts.base || exprParts.eyesBlink)
+        ? eyesBlinkUrl ?? eyesOpenUrl
+        : eyesOpenUrl;
     let mouthUrl = mouthClosedUrl;
     if (clamped >= 0.45) {
       mouthUrl = mouthOpenUrl ?? mouthHalfUrl ?? mouthClosedUrl;
@@ -139,7 +142,10 @@ export function AvatarRenderer({
     const frontX = frontOff.x + lx * (tr.frontHair?.x ?? 6.5);
     const frontY = frontOff.y + ly * (tr.frontHair?.y ?? 3.5);
 
-    const showPupils = Boolean(pupilsUrl && !isBlinking && expression !== "happy");
+    const exprReplacesFullBase = Boolean(exprParts.base && !exprParts.pupils);
+    const showPupils = Boolean(
+      pupilsUrl && !isBlinking && !exprReplacesFullBase && expression !== "happy",
+    );
     const maskWrapStyle: React.CSSProperties = {
       ...translateStyle(eyesX, eyesY),
       ...(eyeMaskUrl

@@ -9,10 +9,11 @@ const IMAGE_EXTENSIONS: [&str; 5] = ["png", "webp", "svg", "apng", "gif"];
 
 pub fn builtin_avatar_asset(file_name: &str) -> Option<&'static [u8]> {
     match file_name {
-        "idle.webp" => Some(include_bytes!("../assets/default-avatar/idle.webp")),
-        "talk.webp" => Some(include_bytes!("../assets/default-avatar/talk.webp")),
-        "idle_blink.webp" => Some(include_bytes!("../assets/default-avatar/idle_blink.webp")),
-        "talk_blink.webp" => Some(include_bytes!("../assets/default-avatar/talk_blink.webp")),
+        "base.webp" => Some(include_bytes!("../assets/default-avatar/base.webp")),
+        "pupils.webp" => Some(include_bytes!("../assets/default-avatar/pupils.webp")),
+        "eye_mask.webp" => Some(include_bytes!("../assets/default-avatar/eye_mask.webp")),
+        "eyes_blink.webp" => Some(include_bytes!("../assets/default-avatar/eyes_blink.webp")),
+        "mouth_open.webp" => Some(include_bytes!("../assets/default-avatar/mouth_open.webp")),
         "expr_happy.webp" => Some(include_bytes!("../assets/default-avatar/expr_happy.webp")),
         "expr_surprised.webp" => Some(include_bytes!("../assets/default-avatar/expr_surprised.webp")),
         "expr_angry.webp" => Some(include_bytes!("../assets/default-avatar/expr_angry.webp")),
@@ -93,7 +94,7 @@ pub struct ParallaxRange {
 }
 
 fn default_tilt_deg() -> f32 {
-    6.0
+    2.0
 }
 fn default_parallax_back_hair() -> ParallaxRange {
     ParallaxRange { x: -4.0, y: -2.0 }
@@ -283,56 +284,63 @@ pub fn default_expressions() -> Vec<ExpressionOption> {
 }
 
 pub fn builtin_anime_manifest() -> AvatarManifest {
-    let mut sprite_expressions = HashMap::new();
-    sprite_expressions.insert(
+    let mut layered_expressions = HashMap::new();
+    layered_expressions.insert(
         "happy".to_string(),
-        SpriteParts {
-            idle: Some("/builtin-avatar/expr_happy.webp".to_string()),
-            talk: Some("/builtin-avatar/talk.webp".to_string()),
-            idle_blink: Some("/builtin-avatar/expr_happy.webp".to_string()),
-            talk_blink: Some("/builtin-avatar/talk_blink.webp".to_string()),
+        LayeredParts {
+            base: Some("/builtin-avatar/expr_happy.webp".to_string()),
+            mouth_open: Some("/builtin-avatar/mouth_open.webp".to_string()),
+            ..Default::default()
         },
     );
-    sprite_expressions.insert(
+    layered_expressions.insert(
         "surprised".to_string(),
-        SpriteParts {
-            idle: Some("/builtin-avatar/expr_surprised.webp".to_string()),
-            talk: Some("/builtin-avatar/talk.webp".to_string()),
-            idle_blink: Some("/builtin-avatar/idle_blink.webp".to_string()),
-            talk_blink: Some("/builtin-avatar/talk_blink.webp".to_string()),
+        LayeredParts {
+            base: Some("/builtin-avatar/expr_surprised.webp".to_string()),
+            mouth_open: Some("/builtin-avatar/mouth_open.webp".to_string()),
+            ..Default::default()
         },
     );
-    sprite_expressions.insert(
+    layered_expressions.insert(
         "angry".to_string(),
-        SpriteParts {
-            idle: Some("/builtin-avatar/expr_angry.webp".to_string()),
-            talk: Some("/builtin-avatar/talk.webp".to_string()),
-            idle_blink: Some("/builtin-avatar/idle_blink.webp".to_string()),
-            talk_blink: Some("/builtin-avatar/talk_blink.webp".to_string()),
+        LayeredParts {
+            base: Some("/builtin-avatar/expr_angry.webp".to_string()),
+            mouth_open: Some("/builtin-avatar/mouth_open.webp".to_string()),
+            ..Default::default()
         },
     );
 
     AvatarManifest {
         id: DEFAULT_AVATAR_ID.to_string(),
         name: "デフォルト アニメアバター".to_string(),
-        mode: AvatarMode::Sprite,
+        mode: AvatarMode::Layered,
         animation: AvatarAnimationConfig {
             idle_bob: true,
             idle_bob_amplitude: 2.0,
-            talk_bounce: 5.5,
+            talk_bounce: 4.5,
         },
         offsets: AvatarOffsets::default(),
-        tracking: AvatarTrackingConfig::default(),
+        tracking: AvatarTrackingConfig {
+            tilt_deg: 1.2,
+            back_hair: ParallaxRange { x: -2.0, y: -1.0 },
+            base: ParallaxRange { x: 1.5, y: 1.0 },
+            eyes: ParallaxRange { x: 1.5, y: 1.0 },
+            pupils: ParallaxRange { x: 12.5, y: 7.0 },
+            mouth: ParallaxRange { x: 1.5, y: 1.0 },
+            front_hair: ParallaxRange { x: 2.5, y: 1.5 },
+        },
         expressions: default_expressions(),
-        layered: None,
-        layered_expressions: HashMap::new(),
-        sprite: Some(SpriteParts {
-            idle: Some("/builtin-avatar/idle.webp".to_string()),
-            talk: Some("/builtin-avatar/talk.webp".to_string()),
-            idle_blink: Some("/builtin-avatar/idle_blink.webp".to_string()),
-            talk_blink: Some("/builtin-avatar/talk_blink.webp".to_string()),
+        layered: Some(LayeredParts {
+            base: Some("/builtin-avatar/base.webp".to_string()),
+            pupils: Some("/builtin-avatar/pupils.webp".to_string()),
+            eye_mask: Some("/builtin-avatar/eye_mask.webp".to_string()),
+            eyes_blink: Some("/builtin-avatar/eyes_blink.webp".to_string()),
+            mouth_open: Some("/builtin-avatar/mouth_open.webp".to_string()),
+            ..Default::default()
         }),
-        sprite_expressions,
+        layered_expressions,
+        sprite: None,
+        sprite_expressions: HashMap::new(),
     }
 }
 

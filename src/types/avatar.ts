@@ -109,7 +109,7 @@ export const DEFAULT_AVATAR_ID = "builtin-anime";
 export const BUILTIN_AVATAR_ID = "builtin-svg";
 
 export const DEFAULT_TRACKING_CONFIG: AvatarTrackingConfig = {
-  tiltDeg: 6.0,
+  tiltDeg: 2.0,
   backHair: { x: -4, y: -2 },
   base: { x: 4, y: 2.5 },
   eyes: { x: 7, y: 4.5 },
