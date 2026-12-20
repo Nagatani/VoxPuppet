@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import type { ExpressionId } from "../types/avatar";
 
 interface DummyAvatarProps {
   mouthOpen: number;
-  expression: ExpressionId;
+  expression: string;
   className?: string;
 }
 

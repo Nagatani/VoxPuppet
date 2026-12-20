@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DummyAvatar } from "./components/DummyAvatar";
+import { AvatarRenderer } from "./components/AvatarRenderer";
 import { useMicLipSync } from "./hooks/useMicLipSync";
 import {
-  EXPRESSIONS,
+  BUILTIN_AVATAR_ID,
+  DEFAULT_EXPRESSIONS,
+  type AvatarCatalog,
+  type AvatarManifest,
+  type AvatarMode,
   type AvatarState,
-  type ExpressionId,
   type OverlayStatus,
   type ServerInfo,
 } from "./types/avatar";
@@ -14,13 +17,44 @@ import "./App.css";
 
 const DEFAULT_SERVER_INFO: ServerInfo = {
   port: 14200,
+  baseUrl: "http://localhost:14200",
   overlayUrl: "http://localhost:14200/overlay",
   wsUrl: "ws://localhost:14200/ws",
+};
+
+const DEFAULT_CATALOG: AvatarCatalog = {
+  avatarsDir: "",
+  revision: 1,
+  avatars: [
+    {
+      id: BUILTIN_AVATAR_ID,
+      name: "デフォルト SVG アバター",
+      mode: "builtin",
+      animation: { idleBob: true, idleBobAmplitude: 2.5, talkBounce: 5 },
+      offsets: {
+        base: { x: 0, y: 0 },
+        eyes: { x: 0, y: 0 },
+        mouth: { x: 0, y: 0 },
+      },
+      expressions: DEFAULT_EXPRESSIONS,
+    },
+  ],
 };
 
 function isOverlayMode(): boolean {
   const params = new URLSearchParams(window.location.search);
   return params.get("mode") === "overlay";
+}
+
+function modeLabel(mode: AvatarMode): string {
+  switch (mode) {
+    case "layered":
+      return "パーツ重ね合わせ";
+    case "sprite":
+      return "1枚絵スワップ";
+    default:
+      return "内蔵SVG";
+  }
 }
 
 export default function App() {
@@ -30,8 +64,11 @@ export default function App() {
   const [avatarState, setAvatarState] = useState<AvatarState>({
     mouthOpen: 0,
     expression: "neutral",
+    avatarId: BUILTIN_AVATAR_ID,
+    avatarRevision: 1,
     updatedAt: 0,
   });
+  const [catalog, setCatalog] = useState<AvatarCatalog>(DEFAULT_CATALOG);
   const [serverInfo, setServerInfo] = useState<ServerInfo>(DEFAULT_SERVER_INFO);
   const [overlayStatus, setOverlayStatus] = useState<OverlayStatus>({
     open: false,
@@ -40,6 +77,7 @@ export default function App() {
   const [threshold, setThreshold] = useState(0.08);
   const [sensitivity, setSensitivity] = useState(2.2);
   const [copied, setCopied] = useState(false);
+  const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (overlayMode) {
@@ -64,21 +102,47 @@ export default function App() {
       .then(setAvatarState)
       .catch(() => {});
 
+    void invoke<AvatarCatalog>("list_avatars")
+      .then(setCatalog)
+      .catch(() => {});
+
     void invoke<OverlayStatus>("get_overlay_status")
       .then(setOverlayStatus)
       .catch(() => {});
 
-    let unlisten: (() => void) | undefined;
+    let unlistenState: (() => void) | undefined;
+    let unlistenAvatars: (() => void) | undefined;
+
     void listen<AvatarState>("avatar-state-changed", (event) => {
       setAvatarState(event.payload);
     }).then((fn) => {
-      unlisten = fn;
+      unlistenState = fn;
+    });
+
+    void listen<AvatarCatalog>("avatars-updated", (event) => {
+      setCatalog(event.payload);
+    }).then((fn) => {
+      unlistenAvatars = fn;
     });
 
     return () => {
-      unlisten?.();
+      unlistenState?.();
+      unlistenAvatars?.();
     };
   }, [runningInTauri]);
+
+  const activeManifest: AvatarManifest | null = useMemo(
+    () => catalog.avatars.find((a) => a.id === avatarState.avatarId) ?? catalog.avatars[0] ?? null,
+    [avatarState.avatarId, catalog.avatars],
+  );
+
+  const availableExpressions = useMemo(
+    () =>
+      activeManifest && activeManifest.expressions.length > 0
+        ? activeManifest.expressions
+        : DEFAULT_EXPRESSIONS,
+    [activeManifest],
+  );
 
   const sendMouthOpen = useCallback(
     (mouthOpen: number) => {
@@ -92,10 +156,64 @@ export default function App() {
   );
 
   const handleExpressionChange = useCallback(
-    (expression: ExpressionId) => {
+    (expression: string) => {
       setAvatarState((prev) => ({ ...prev, expression }));
       if (runningInTauri) {
         void invoke("set_expression", { expression }).catch(() => {});
+      }
+    },
+    [runningInTauri],
+  );
+
+  const handleSelectAvatar = useCallback(
+    async (avatarId: string) => {
+      setAvatarState((prev) => ({ ...prev, avatarId }));
+      if (!runningInTauri) return;
+      try {
+        const updated = await invoke<AvatarState>("select_avatar", { avatarId });
+        setAvatarState(updated);
+      } catch (err) {
+        setAvatarNotice(`アバター切替に失敗しました: ${String(err)}`);
+      }
+    },
+    [runningInTauri],
+  );
+
+  const handleReloadAvatars = useCallback(async () => {
+    if (!runningInTauri) return;
+    try {
+      const updated = await invoke<AvatarCatalog>("reload_avatars");
+      setCatalog(updated);
+      setAvatarNotice("アバター一覧を再読み込みしました。");
+      window.setTimeout(() => setAvatarNotice(null), 2500);
+    } catch (err) {
+      setAvatarNotice(`再読み込みに失敗しました: ${String(err)}`);
+    }
+  }, [runningInTauri]);
+
+  const handleOpenAvatarsFolder = useCallback(async () => {
+    if (!runningInTauri) return;
+    try {
+      await invoke("open_avatars_folder");
+    } catch (err) {
+      setAvatarNotice(`フォルダを開けませんでした: ${String(err)}`);
+    }
+  }, [runningInTauri]);
+
+  const handleExportTemplate = useCallback(
+    async (kind: "layered" | "sprite") => {
+      if (!runningInTauri) return;
+      try {
+        const updated = await invoke<AvatarCatalog>("export_avatar_template", { kind });
+        setCatalog(updated);
+        setAvatarNotice(
+          kind === "layered"
+            ? "パーツ重ね合わせテンプレート（sample-layered）を書き出しました。"
+            : "1枚絵スワップテンプレート（sample-sprite）を書き出しました。",
+        );
+        window.setTimeout(() => setAvatarNotice(null), 3500);
+      } catch (err) {
+        setAvatarNotice(`テンプレート作成に失敗しました: ${String(err)}`);
       }
     },
     [runningInTauri],
@@ -143,7 +261,10 @@ export default function App() {
   if (overlayMode) {
     return (
       <div className="overlay-viewport" data-tauri-drag-region>
-        <DummyAvatar
+        <AvatarRenderer
+          manifest={activeManifest}
+          serverBaseUrl={serverInfo.baseUrl}
+          revision={Math.max(catalog.revision, avatarState.avatarRevision)}
           mouthOpen={avatarState.mouthOpen}
           expression={avatarState.expression}
           className="overlay-avatar"
@@ -153,7 +274,10 @@ export default function App() {
   }
 
   const currentExpressionMeta =
-    EXPRESSIONS.find((e) => e.id === avatarState.expression) ?? EXPRESSIONS[0];
+    availableExpressions.find((e) => e.id === avatarState.expression) ?? {
+      id: avatarState.expression,
+      label: avatarState.expression,
+    };
 
   return (
     <div className="app-shell">
@@ -180,7 +304,10 @@ export default function App() {
           </div>
 
           <div className="avatar-stage">
-            <DummyAvatar
+            <AvatarRenderer
+              manifest={activeManifest}
+              serverBaseUrl={serverInfo.baseUrl}
+              revision={Math.max(catalog.revision, avatarState.avatarRevision)}
               mouthOpen={avatarState.mouthOpen}
               expression={avatarState.expression}
               className="preview-avatar"
@@ -211,6 +338,78 @@ export default function App() {
         </section>
 
         <div className="controls-column">
+          <section className="card">
+            <div className="card-header">
+              <h2>アバター選択 &amp; データ差し替え</h2>
+              {activeManifest && (
+                <span className="mono-badge">{modeLabel(activeManifest.mode)}</span>
+              )}
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="avatar-select" className="field-label">
+                使用するアバター
+              </label>
+              <select
+                id="avatar-select"
+                className="select-input"
+                value={avatarState.avatarId}
+                onChange={(e) => void handleSelectAvatar(e.target.value)}
+              >
+                {catalog.avatars.map((av) => (
+                  <option key={av.id} value={av.id}>
+                    {av.name} ({modeLabel(av.mode)})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="action-row">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={!runningInTauri}
+                onClick={() => void handleOpenAvatarsFolder()}
+              >
+                フォルダを開く
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={!runningInTauri}
+                onClick={() => void handleReloadAvatars()}
+              >
+                再読み込み
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={!runningInTauri}
+                onClick={() => void handleExportTemplate("layered")}
+              >
+                テンプレート (パーツ)
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={!runningInTauri}
+                onClick={() => void handleExportTemplate("sprite")}
+              >
+                テンプレート (1枚絵)
+              </button>
+            </div>
+
+            {catalog.avatarsDir && (
+              <p className="path-box" title={catalog.avatarsDir}>
+                保存先: {catalog.avatarsDir}
+              </p>
+            )}
+            <p className="hint-text">
+              フォルダ内に画像を保存・更新すると自動リロードされ、OBS側にも即時反映されます（PNG / WebP / SVG / GIF / APNG、任意の avatar.json 対応）。
+            </p>
+            {avatarNotice && <p className="notice-text">{avatarNotice}</p>}
+          </section>
+
           <section className="card">
             <div className="card-header">
               <h2>OBS ブラウザソース連携</h2>
@@ -340,7 +539,7 @@ export default function App() {
               <h2>表情切替 &amp; グローバルショートカット</h2>
             </div>
             <div className="expression-grid">
-              {EXPRESSIONS.map((item) => {
+              {availableExpressions.map((item) => {
                 const active = avatarState.expression === item.id;
                 return (
                   <button
@@ -350,7 +549,7 @@ export default function App() {
                     onClick={() => handleExpressionChange(item.id)}
                   >
                     <span className="expression-name">{item.label}</span>
-                    <kbd className="shortcut-kbd">{item.shortcut}</kbd>
+                    {item.shortcut && <kbd className="shortcut-kbd">{item.shortcut}</kbd>}
                   </button>
                 );
               })}
