@@ -1,8 +1,15 @@
+mod avatars;
 mod server;
 mod state;
 
+use avatars::{export_template, AvatarCatalog};
+use notify::{Event, RecursiveMode, Watcher};
 use serde::Serialize;
 use state::{AvatarState, SharedState};
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
@@ -12,6 +19,7 @@ const DEFAULT_SERVER_PORT: u16 = 14200;
 #[serde(rename_all = "camelCase")]
 struct ServerInfo {
     port: u16,
+    base_url: String,
     overlay_url: String,
     ws_url: String,
 }
@@ -28,6 +36,7 @@ fn get_server_info(state: State<'_, SharedState>) -> ServerInfo {
     let port = state.server_port;
     ServerInfo {
         port,
+        base_url: format!("http://localhost:{port}"),
         overlay_url: format!("http://localhost:{port}/overlay"),
         ws_url: format!("ws://localhost:{port}/ws"),
     }
@@ -58,6 +67,69 @@ fn set_expression(
     let updated = state.set_expression(expression);
     let _ = app.emit("avatar-state-changed", &updated);
     updated
+}
+
+#[tauri::command]
+fn list_avatars(state: State<'_, SharedState>) -> AvatarCatalog {
+    state.catalog()
+}
+
+#[tauri::command]
+fn reload_avatars(state: State<'_, SharedState>, app: AppHandle) -> AvatarCatalog {
+    let (catalog, updated_state) = state.reload_avatars();
+    let _ = app.emit("avatars-updated", &catalog);
+    let _ = app.emit("avatar-state-changed", &updated_state);
+    catalog
+}
+
+#[tauri::command]
+fn select_avatar(
+    avatar_id: String,
+    state: State<'_, SharedState>,
+    app: AppHandle,
+) -> AvatarState {
+    let updated = state.set_avatar(avatar_id);
+    let _ = app.emit("avatar-state-changed", &updated);
+    updated
+}
+
+#[tauri::command]
+fn export_avatar_template(
+    kind: String,
+    state: State<'_, SharedState>,
+    app: AppHandle,
+) -> Result<AvatarCatalog, String> {
+    let created_id = export_template(&state.avatars_dir, &kind)?;
+    let (catalog, _) = state.reload_avatars();
+    let updated_state = state.set_avatar(created_id);
+    let _ = app.emit("avatars-updated", &catalog);
+    let _ = app.emit("avatar-state-changed", &updated_state);
+    Ok(catalog)
+}
+
+#[tauri::command]
+fn open_avatars_folder(state: State<'_, SharedState>) -> Result<(), String> {
+    std::fs::create_dir_all(&state.avatars_dir).map_err(|e| e.to_string())?;
+    let dir = &state.avatars_dir;
+
+    #[cfg(target_os = "macos")]
+    let status = Command::new("open").arg(dir).status();
+
+    #[cfg(target_os = "windows")]
+    let status = Command::new("explorer").arg(dir).status();
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let status = Command::new("xdg-open").arg(dir).status();
+
+    status
+        .map_err(|e| e.to_string())
+        .and_then(|s| {
+            if s.success() {
+                Ok(())
+            } else {
+                Err(format!("Failed to open folder: exit code {:?}", s.code()))
+            }
+        })
 }
 
 #[tauri::command]
@@ -117,10 +189,45 @@ fn get_overlay_status(app: AppHandle) -> OverlayStatus {
     }
 }
 
+fn spawn_avatar_watcher(avatars_dir: PathBuf, state: SharedState, app_handle: AppHandle) {
+    std::thread::spawn(move || {
+        let (tx, rx) = mpsc::channel::<notify::Result<Event>>();
+        let Ok(mut watcher) = notify::recommended_watcher(move |res| {
+            let _ = tx.send(res);
+        }) else {
+            eprintln!("Failed to initialize avatar folder watcher");
+            return;
+        };
+
+        if let Err(err) = watcher.watch(&avatars_dir, RecursiveMode::Recursive) {
+            eprintln!("Failed to watch avatars directory {avatars_dir:?}: {err}");
+            return;
+        }
+
+        let debounce = Duration::from_millis(250);
+        let mut last_reload = Instant::now() - debounce;
+
+        while let Ok(event) = rx.recv() {
+            if event.is_err() {
+                continue;
+            }
+            // Drain bursts of filesystem events before reloading.
+            while rx.recv_timeout(Duration::from_millis(120)).is_ok() {}
+
+            if last_reload.elapsed() < debounce {
+                continue;
+            }
+            last_reload = Instant::now();
+
+            let (catalog, updated_state) = state.reload_avatars();
+            let _ = app_handle.emit("avatars-updated", &catalog);
+            let _ = app_handle.emit("avatar-state-changed", &updated_state);
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let shared_state = SharedState::new(DEFAULT_SERVER_PORT);
-
     let shortcut_neutral = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Digit1);
     let shortcut_happy = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Digit2);
     let shortcut_surprised =
@@ -153,12 +260,19 @@ pub fn run() {
         })
         .build();
 
-    let server_state = shared_state.clone();
-
     tauri::Builder::default()
-        .manage(shared_state)
         .plugin(shortcut_plugin)
         .setup(move |app| {
+            let avatars_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("voxpuppet"))
+                .join("avatars");
+            let _ = std::fs::create_dir_all(&avatars_dir);
+
+            let shared_state = SharedState::new(DEFAULT_SERVER_PORT, avatars_dir.clone());
+            app.manage(shared_state.clone());
+
             let shortcuts = [
                 shortcut_neutral,
                 shortcut_happy,
@@ -171,9 +285,12 @@ pub fn run() {
                 }
             }
 
+            let server_state = shared_state.clone();
             tauri::async_runtime::spawn(async move {
                 server::run_server(server_state).await;
             });
+
+            spawn_avatar_watcher(avatars_dir, shared_state, app.handle().clone());
 
             Ok(())
         })
@@ -182,6 +299,11 @@ pub fn run() {
             get_avatar_state,
             update_mouth,
             set_expression,
+            list_avatars,
+            reload_avatars,
+            select_avatar,
+            export_avatar_template,
+            open_avatars_folder,
             toggle_overlay_window,
             set_overlay_click_through,
             get_overlay_status

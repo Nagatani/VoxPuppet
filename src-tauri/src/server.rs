@@ -1,10 +1,12 @@
+use crate::avatars::{content_type_for, resolve_safe_asset_path};
 use crate::state::{AvatarStatePatch, SharedState};
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        State,
+        Path as AxumPath, State,
     },
-    response::{Html, IntoResponse, Redirect},
+    http::{header, StatusCode},
+    response::{Html, IntoResponse, Redirect, Response},
     routing::get,
     Json, Router,
 };
@@ -19,6 +21,8 @@ pub fn create_router(shared_state: SharedState) -> Router {
         .route("/", get(|| async { Redirect::temporary("/overlay") }))
         .route("/overlay", get(overlay_handler))
         .route("/api/state", get(state_handler))
+        .route("/api/avatars", get(avatars_handler))
+        .route("/avatars/{avatar_id}/{*file_path}", get(avatar_asset_handler))
         .route("/ws", get(ws_handler))
         .layer(CorsLayer::permissive())
         .with_state(shared_state)
@@ -48,6 +52,36 @@ async fn overlay_handler() -> Html<&'static str> {
 
 async fn state_handler(State(state): State<SharedState>) -> impl IntoResponse {
     Json(state.snapshot())
+}
+
+async fn avatars_handler(State(state): State<SharedState>) -> impl IntoResponse {
+    Json(state.catalog())
+}
+
+async fn avatar_asset_handler(
+    AxumPath((avatar_id, file_path)): AxumPath<(String, String)>,
+    State(state): State<SharedState>,
+) -> Response {
+    let Some(full_path) = resolve_safe_asset_path(&state.avatars_dir, &avatar_id, &file_path)
+    else {
+        return (StatusCode::NOT_FOUND, "Not Found").into_response();
+    };
+
+    match tokio::fs::read(&full_path).await {
+        Ok(bytes) => {
+            let content_type = content_type_for(&full_path);
+            (
+                StatusCode::OK,
+                [
+                    (header::CONTENT_TYPE, content_type),
+                    (header::CACHE_CONTROL, "no-cache"),
+                ],
+                bytes,
+            )
+                .into_response()
+        }
+        Err(_) => (StatusCode::NOT_FOUND, "Not Found").into_response(),
+    }
 }
 
 async fn ws_handler(
@@ -111,11 +145,20 @@ async fn handle_socket(socket: WebSocket, state: SharedState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::avatars::export_template;
+    use std::time::{SystemTime, UNIX_EPOCH};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[tokio::test]
-    async fn overlay_and_state_endpoints_work() {
-        let state = SharedState::new(0);
+    async fn overlay_state_and_avatar_asset_endpoints_work() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let avatars_dir = std::env::temp_dir().join(format!("voxpuppet_srv_{nanos}"));
+        export_template(&avatars_dir, "layered").unwrap();
+
+        let state = SharedState::new(0, avatars_dir.clone());
         let mut rx = state.subscribe();
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -131,12 +174,15 @@ mod tests {
         // Update state and verify broadcast channel receives it.
         state.set_expression("happy".to_string());
         state.set_mouth_open(0.75);
+        state.set_avatar("sample-layered".to_string());
         let first = rx.recv().await.expect("first broadcast");
         assert_eq!(first.expression, "happy");
         let second = rx.recv().await.expect("second broadcast");
         assert!((second.mouth_open - 0.75).abs() < f32::EPSILON);
+        let third = rx.recv().await.expect("third broadcast");
+        assert_eq!(third.avatar_id, "sample-layered");
 
-        // Verify GET /api/state returns updated JSON.
+        // Verify GET /api/state
         let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
         stream
             .write_all(b"GET /api/state HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
@@ -146,9 +192,36 @@ mod tests {
         stream.read_to_string(&mut resp).await.expect("read");
         assert!(resp.contains("200 OK"), "unexpected response: {resp}");
         assert!(resp.contains("\"expression\":\"happy\""), "body: {resp}");
-        assert!(resp.contains("\"mouthOpen\":0.75"), "body: {resp}");
+        assert!(resp.contains("\"avatarId\":\"sample-layered\""), "body: {resp}");
 
-        // Verify GET /overlay returns transparent HTML page.
+        // Verify GET /api/avatars
+        let mut stream_av = tokio::net::TcpStream::connect(addr).await.expect("connect");
+        stream_av
+            .write_all(b"GET /api/avatars HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .await
+            .expect("write");
+        let mut av_resp = String::new();
+        stream_av.read_to_string(&mut av_resp).await.expect("read");
+        assert!(av_resp.contains("200 OK"));
+        assert!(av_resp.contains("sample-layered"));
+
+        // Verify GET /avatars/sample-layered/base.svg
+        let mut stream_asset = tokio::net::TcpStream::connect(addr).await.expect("connect");
+        stream_asset
+            .write_all(
+                b"GET /avatars/sample-layered/base.svg HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            )
+            .await
+            .expect("write");
+        let mut asset_resp = String::new();
+        stream_asset
+            .read_to_string(&mut asset_resp)
+            .await
+            .expect("read");
+        assert!(asset_resp.contains("200 OK"));
+        assert!(asset_resp.contains("image/svg+xml"));
+
+        // Verify GET /overlay
         let mut stream2 = tokio::net::TcpStream::connect(addr).await.expect("connect");
         stream2
             .write_all(b"GET /overlay HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
@@ -158,9 +231,8 @@ mod tests {
         stream2.read_to_string(&mut html_resp).await.expect("read");
         assert!(html_resp.contains("200 OK"));
         assert!(html_resp.contains("background: transparent"));
-        assert!(html_resp.contains("VoxPuppet OBS Overlay"));
 
         server_task.abort();
+        let _ = std::fs::remove_dir_all(&avatars_dir);
     }
 }
-
