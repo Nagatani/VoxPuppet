@@ -66,6 +66,10 @@ export default function App() {
     expression: "neutral",
     avatarId: BUILTIN_AVATAR_ID,
     avatarRevision: 1,
+    lookX: 0,
+    lookY: 0,
+    trackingEnabled: true,
+    trackingIntensity: 1.0,
     updatedAt: 0,
   });
   const [catalog, setCatalog] = useState<AvatarCatalog>(DEFAULT_CATALOG);
@@ -160,6 +164,21 @@ export default function App() {
       setAvatarState((prev) => ({ ...prev, expression }));
       if (runningInTauri) {
         void invoke("set_expression", { expression }).catch(() => {});
+      }
+    },
+    [runningInTauri],
+  );
+
+  const handleTrackingConfigChange = useCallback(
+    (enabled: boolean, intensity: number) => {
+      setAvatarState((prev) => ({
+        ...prev,
+        trackingEnabled: enabled,
+        trackingIntensity: intensity,
+        ...(enabled ? {} : { lookX: 0, lookY: 0 }),
+      }));
+      if (runningInTauri) {
+        void invoke("set_tracking_config", { enabled, intensity }).catch(() => {});
       }
     },
     [runningInTauri],
@@ -267,6 +286,10 @@ export default function App() {
           revision={Math.max(catalog.revision, avatarState.avatarRevision)}
           mouthOpen={avatarState.mouthOpen}
           expression={avatarState.expression}
+          lookX={avatarState.lookX}
+          lookY={avatarState.lookY}
+          trackingEnabled={avatarState.trackingEnabled}
+          trackingIntensity={avatarState.trackingIntensity}
           className="overlay-avatar"
         />
       </div>
@@ -310,6 +333,10 @@ export default function App() {
               revision={Math.max(catalog.revision, avatarState.avatarRevision)}
               mouthOpen={avatarState.mouthOpen}
               expression={avatarState.expression}
+              lookX={avatarState.lookX}
+              lookY={avatarState.lookY}
+              trackingEnabled={avatarState.trackingEnabled}
+              trackingIntensity={avatarState.trackingIntensity}
               className="preview-avatar"
             />
           </div>
@@ -534,6 +561,49 @@ export default function App() {
             </div>
 
             {mic.error && <p className="error-text">{mic.error}</p>}
+          </section>
+
+          <section className="card">
+            <div className="card-header">
+              <h2>マウス視線追従</h2>
+              <button
+                type="button"
+                className={`btn ${avatarState.trackingEnabled ? "btn-primary" : "btn-secondary"}`}
+                onClick={() =>
+                  handleTrackingConfigChange(
+                    !avatarState.trackingEnabled,
+                    avatarState.trackingIntensity,
+                  )
+                }
+              >
+                {avatarState.trackingEnabled ? "視線追従: ON" : "視線追従: OFF"}
+              </button>
+            </div>
+            <div className="field-group">
+              <div className="field-row">
+                <label htmlFor="tracking-intensity">追従の強さ（視差・2.5D傾き）</label>
+                <span className="value-label">
+                  {avatarState.trackingIntensity.toFixed(1)}x / X:{avatarState.lookX.toFixed(2)} Y:
+                  {avatarState.lookY.toFixed(2)}
+                </span>
+              </div>
+              <input
+                id="tracking-intensity"
+                type="range"
+                min={0}
+                max={2}
+                step={0.1}
+                disabled={!avatarState.trackingEnabled}
+                value={avatarState.trackingIntensity}
+                onChange={(e) =>
+                  handleTrackingConfigChange(avatarState.trackingEnabled, Number(e.target.value))
+                }
+              />
+            </div>
+            <p className="hint-text">
+              別アプリ操作中もマウスカーソル方向へ視線・パーツが追従します。パーツ重ね合わせ時に
+              pupils / eye_mask / back_hair / front_hair を置くと立体感が増します。
+            </p>
           </section>
 
           <section className="card">

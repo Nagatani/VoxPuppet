@@ -12,9 +12,27 @@ export interface PartOffset {
 }
 
 export interface AvatarOffsets {
-  base: PartOffset;
-  eyes: PartOffset;
-  mouth: PartOffset;
+  backHair?: PartOffset;
+  base?: PartOffset;
+  eyes?: PartOffset;
+  pupils?: PartOffset;
+  mouth?: PartOffset;
+  frontHair?: PartOffset;
+}
+
+export interface ParallaxRange {
+  x: number;
+  y: number;
+}
+
+export interface AvatarTrackingConfig {
+  tiltDeg: number;
+  backHair: ParallaxRange;
+  base: ParallaxRange;
+  eyes: ParallaxRange;
+  pupils: ParallaxRange;
+  mouth: ParallaxRange;
+  frontHair: ParallaxRange;
 }
 
 export interface ExpressionOption {
@@ -24,12 +42,16 @@ export interface ExpressionOption {
 }
 
 export interface LayeredParts {
+  backHair?: string;
   base?: string;
   eyesOpen?: string;
+  pupils?: string;
+  eyeMask?: string;
   eyesBlink?: string;
   mouthClosed?: string;
   mouthHalf?: string;
   mouthOpen?: string;
+  frontHair?: string;
 }
 
 export interface SpriteParts {
@@ -45,6 +67,7 @@ export interface AvatarManifest {
   mode: AvatarMode;
   animation: AvatarAnimationConfig;
   offsets: AvatarOffsets;
+  tracking?: AvatarTrackingConfig;
   expressions: ExpressionOption[];
   layered?: LayeredParts;
   layeredExpressions?: Record<string, LayeredParts>;
@@ -63,6 +86,10 @@ export interface AvatarState {
   expression: string;
   avatarId: string;
   avatarRevision: number;
+  lookX: number;
+  lookY: number;
+  trackingEnabled: boolean;
+  trackingIntensity: number;
   updatedAt: number;
 }
 
@@ -79,6 +106,16 @@ export interface OverlayStatus {
 }
 
 export const BUILTIN_AVATAR_ID = "builtin-svg";
+
+export const DEFAULT_TRACKING_CONFIG: AvatarTrackingConfig = {
+  tiltDeg: 6.0,
+  backHair: { x: -4, y: -2 },
+  base: { x: 4, y: 2.5 },
+  eyes: { x: 7, y: 4.5 },
+  pupils: { x: 13, y: 8 },
+  mouth: { x: 6, y: 4 },
+  frontHair: { x: 6.5, y: 3.5 },
+};
 
 export const DEFAULT_EXPRESSIONS: ExpressionOption[] = [
   { id: "neutral", label: "通常", shortcut: "Ctrl+Shift+1" },

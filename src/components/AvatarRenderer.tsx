@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { DummyAvatar } from "./DummyAvatar";
-import type { AvatarManifest, PartOffset } from "../types/avatar";
+import {
+  DEFAULT_TRACKING_CONFIG,
+  type AvatarManifest,
+  type PartOffset,
+} from "../types/avatar";
 
 interface AvatarRendererProps {
   manifest: AvatarManifest | null;
@@ -8,6 +12,10 @@ interface AvatarRendererProps {
   revision: number;
   mouthOpen: number;
   expression: string;
+  lookX: number;
+  lookY: number;
+  trackingEnabled: boolean;
+  trackingIntensity: number;
   className?: string;
 }
 
@@ -16,9 +24,12 @@ function buildUrl(baseUrl: string, path: string | undefined, revision: number): 
   return `${baseUrl}${path}?v=${revision}`;
 }
 
-function offsetStyle(offset?: PartOffset): React.CSSProperties | undefined {
-  if (!offset || (!offset.x && !offset.y)) return undefined;
-  return { transform: `translate(${offset.x}px, ${offset.y}px)` };
+function translateStyle(x: number, y: number): React.CSSProperties {
+  return { transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)` };
+}
+
+function offsetVal(offset: PartOffset | undefined): { x: number; y: number } {
+  return { x: offset?.x ?? 0, y: offset?.y ?? 0 };
 }
 
 export function AvatarRenderer({
@@ -27,6 +38,10 @@ export function AvatarRenderer({
   revision,
   mouthOpen,
   expression,
+  lookX,
+  lookY,
+  trackingEnabled,
+  trackingIntensity,
   className,
 }: AvatarRendererProps) {
   const [isBlinking, setIsBlinking] = useState(false);
@@ -53,11 +68,16 @@ export function AvatarRenderer({
     };
   }, []);
 
+  const lx = trackingEnabled ? lookX * trackingIntensity : 0;
+  const ly = trackingEnabled ? lookY * trackingIntensity : 0;
+
   if (!manifest || manifest.mode === "builtin") {
     return (
       <DummyAvatar
         mouthOpen={mouthOpen}
         expression={expression}
+        lookX={lx}
+        lookY={ly}
         className={className}
       />
     );
@@ -65,40 +85,31 @@ export function AvatarRenderer({
 
   const clamped = Math.max(0, Math.min(1, mouthOpen));
   const talkBounce = clamped * -(manifest.animation?.talkBounce ?? 5);
+  const tr = manifest.tracking ?? DEFAULT_TRACKING_CONFIG;
+  const tiltDeg = tr.tiltDeg ?? 6.0;
+  const rotY = (lx * tiltDeg).toFixed(2);
+  const rotX = (-ly * tiltDeg * 0.75).toFixed(2);
+
   const containerStyle: React.CSSProperties = {
-    transform: `translateY(${talkBounce.toFixed(2)}px)`,
+    transform: `perspective(800px) translateY(${talkBounce.toFixed(2)}px) rotateY(${rotY}deg) rotateX(${rotX}deg)`,
   };
 
   if (manifest.mode === "layered") {
     const baseParts = manifest.layered ?? {};
     const exprParts = manifest.layeredExpressions?.[expression] ?? {};
+    const pick = <K extends keyof typeof baseParts>(key: K) =>
+      buildUrl(serverBaseUrl, exprParts[key] ?? baseParts[key], revision);
 
-    const baseUrl = buildUrl(serverBaseUrl, exprParts.base ?? baseParts.base, revision);
-    const eyesOpenUrl = buildUrl(
-      serverBaseUrl,
-      exprParts.eyesOpen ?? baseParts.eyesOpen,
-      revision,
-    );
-    const eyesBlinkUrl = buildUrl(
-      serverBaseUrl,
-      exprParts.eyesBlink ?? baseParts.eyesBlink,
-      revision,
-    );
-    const mouthClosedUrl = buildUrl(
-      serverBaseUrl,
-      exprParts.mouthClosed ?? baseParts.mouthClosed,
-      revision,
-    );
-    const mouthHalfUrl = buildUrl(
-      serverBaseUrl,
-      exprParts.mouthHalf ?? baseParts.mouthHalf,
-      revision,
-    );
-    const mouthOpenUrl = buildUrl(
-      serverBaseUrl,
-      exprParts.mouthOpen ?? baseParts.mouthOpen,
-      revision,
-    );
+    const backHairUrl = pick("backHair");
+    const baseUrl = pick("base");
+    const eyesOpenUrl = pick("eyesOpen");
+    const eyesBlinkUrl = pick("eyesBlink");
+    const pupilsUrl = pick("pupils");
+    const eyeMaskUrl = pick("eyeMask");
+    const mouthClosedUrl = pick("mouthClosed");
+    const mouthHalfUrl = pick("mouthHalf");
+    const mouthOpenUrl = pick("mouthOpen");
+    const frontHairUrl = pick("frontHair");
 
     const eyesUrl = isBlinking ? eyesBlinkUrl ?? eyesOpenUrl : eyesOpenUrl;
     let mouthUrl = mouthClosedUrl;
@@ -108,14 +119,54 @@ export function AvatarRenderer({
       mouthUrl = mouthHalfUrl ?? mouthOpenUrl ?? mouthClosedUrl;
     }
 
+    const backOff = offsetVal(manifest.offsets?.backHair);
+    const baseOff = offsetVal(manifest.offsets?.base);
+    const eyesOff = offsetVal(manifest.offsets?.eyes);
+    const pupilsOff = offsetVal(manifest.offsets?.pupils);
+    const mouthOff = offsetVal(manifest.offsets?.mouth);
+    const frontOff = offsetVal(manifest.offsets?.frontHair);
+
+    const backX = backOff.x + lx * (tr.backHair?.x ?? -4);
+    const backY = backOff.y + ly * (tr.backHair?.y ?? -2);
+    const baseX = baseOff.x + lx * (tr.base?.x ?? 4);
+    const baseY = baseOff.y + ly * (tr.base?.y ?? 2.5);
+    const eyesX = eyesOff.x + lx * (tr.eyes?.x ?? 7);
+    const eyesY = eyesOff.y + ly * (tr.eyes?.y ?? 4.5);
+    const pupilsX = pupilsOff.x + lx * (tr.pupils?.x ?? 13);
+    const pupilsY = pupilsOff.y + ly * (tr.pupils?.y ?? 8);
+    const mouthX = mouthOff.x + lx * (tr.mouth?.x ?? 6);
+    const mouthY = mouthOff.y + ly * (tr.mouth?.y ?? 4);
+    const frontX = frontOff.x + lx * (tr.frontHair?.x ?? 6.5);
+    const frontY = frontOff.y + ly * (tr.frontHair?.y ?? 3.5);
+
+    const showPupils = Boolean(pupilsUrl && !isBlinking && expression !== "happy");
+    const maskWrapStyle: React.CSSProperties = {
+      ...translateStyle(eyesX, eyesY),
+      ...(eyeMaskUrl
+        ? {
+            maskImage: `url("${eyeMaskUrl}")`,
+            WebkitMaskImage: `url("${eyeMaskUrl}")`,
+          }
+        : {}),
+    };
+
     return (
       <div className={`avatar-image-stack ${className ?? ""}`} style={containerStyle}>
+        {backHairUrl && (
+          <img
+            src={backHairUrl}
+            alt=""
+            className="avatar-layer"
+            style={translateStyle(backX, backY)}
+            draggable={false}
+          />
+        )}
         {baseUrl && (
           <img
             src={baseUrl}
             alt=""
             className="avatar-layer"
-            style={offsetStyle(manifest.offsets?.base)}
+            style={translateStyle(baseX, baseY)}
             draggable={false}
           />
         )}
@@ -124,16 +175,36 @@ export function AvatarRenderer({
             src={eyesUrl}
             alt=""
             className="avatar-layer"
-            style={offsetStyle(manifest.offsets?.eyes)}
+            style={translateStyle(eyesX, eyesY)}
             draggable={false}
           />
+        )}
+        {showPupils && pupilsUrl && (
+          <div className="avatar-mask-wrap" style={maskWrapStyle}>
+            <img
+              src={pupilsUrl}
+              alt=""
+              className="avatar-layer"
+              style={translateStyle(pupilsX - eyesX, pupilsY - eyesY)}
+              draggable={false}
+            />
+          </div>
         )}
         {mouthUrl && (
           <img
             src={mouthUrl}
             alt=""
             className="avatar-layer"
-            style={offsetStyle(manifest.offsets?.mouth)}
+            style={translateStyle(mouthX, mouthY)}
+            draggable={false}
+          />
+        )}
+        {frontHairUrl && (
+          <img
+            src={frontHairUrl}
+            alt=""
+            className="avatar-layer"
+            style={translateStyle(frontX, frontY)}
             draggable={false}
           />
         )}
@@ -166,6 +237,10 @@ export function AvatarRenderer({
       ? idleBlinkUrl ?? idleUrl
       : idleUrl;
 
+  const baseOff = offsetVal(manifest.offsets?.base);
+  const sx = baseOff.x + lx * (tr.base?.x ?? 4);
+  const sy = baseOff.y + ly * (tr.base?.y ?? 2.5);
+
   return (
     <div className={`avatar-image-stack ${className ?? ""}`} style={containerStyle}>
       {activeSpriteUrl && (
@@ -173,7 +248,7 @@ export function AvatarRenderer({
           src={activeSpriteUrl}
           alt={manifest.name}
           className="avatar-layer"
-          style={offsetStyle(manifest.offsets?.base)}
+          style={translateStyle(sx, sy)}
           draggable={false}
         />
       )}

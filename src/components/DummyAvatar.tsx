@@ -3,10 +3,18 @@ import { useEffect, useState } from "react";
 interface DummyAvatarProps {
   mouthOpen: number;
   expression: string;
+  lookX?: number;
+  lookY?: number;
   className?: string;
 }
 
-export function DummyAvatar({ mouthOpen, expression, className }: DummyAvatarProps) {
+export function DummyAvatar({
+  mouthOpen,
+  expression,
+  lookX = 0,
+  lookY = 0,
+  className,
+}: DummyAvatarProps) {
   const [isBlinking, setIsBlinking] = useState(false);
 
   useEffect(() => {
@@ -33,6 +41,9 @@ export function DummyAvatar({ mouthOpen, expression, className }: DummyAvatarPro
 
   const clamped = Math.max(0, Math.min(1, mouthOpen));
   const talkBounce = clamped * -5;
+  const lx = lookX;
+  const ly = lookY;
+  const tr = (x: number, y: number) => `translate(${x.toFixed(2)}, ${y.toFixed(2)})`;
 
   const browPaths = (() => {
     switch (expression) {
@@ -131,6 +142,8 @@ export function DummyAvatar({ mouthOpen, expression, className }: DummyAvatarPro
   };
 
   const renderEyes = () => {
+    const pupilTransform = tr(lx * 6, ly * 4);
+
     if (expression === "happy") {
       return (
         <g stroke="#2d3142" strokeWidth={6} strokeLinecap="round" fill="none">
@@ -153,11 +166,13 @@ export function DummyAvatar({ mouthOpen, expression, className }: DummyAvatarPro
       return (
         <g>
           <circle cx={118} cy={166} r={18} fill="#ffffff" stroke="#2d3142" strokeWidth={5} />
-          <circle cx={118} cy={166} r={8} fill="#2d3142" />
-          <circle cx={114} cy={161} r={3} fill="#ffffff" />
           <circle cx={202} cy={166} r={18} fill="#ffffff" stroke="#2d3142" strokeWidth={5} />
-          <circle cx={202} cy={166} r={8} fill="#2d3142" />
-          <circle cx={198} cy={161} r={3} fill="#ffffff" />
+          <g transform={pupilTransform}>
+            <circle cx={118} cy={166} r={8} fill="#2d3142" />
+            <circle cx={114} cy={161} r={3} fill="#ffffff" />
+            <circle cx={202} cy={166} r={8} fill="#2d3142" />
+            <circle cx={198} cy={161} r={3} fill="#ffffff" />
+          </g>
         </g>
       );
     }
@@ -165,61 +180,81 @@ export function DummyAvatar({ mouthOpen, expression, className }: DummyAvatarPro
     if (expression === "angry") {
       return (
         <g>
-          <ellipse cx={118} cy={168} rx={14} ry={14} fill="#2d3142" />
-          <circle cx={114} cy={164} r={4} fill="#ffffff" />
-          <ellipse cx={202} cy={168} rx={14} ry={14} fill="#2d3142" />
-          <circle cx={198} cy={164} r={4} fill="#ffffff" />
+          <ellipse cx={118} cy={168} rx={16} ry={15} fill="#ffffff" stroke="#2d3142" strokeWidth={4} />
+          <ellipse cx={202} cy={168} rx={16} ry={15} fill="#ffffff" stroke="#2d3142" strokeWidth={4} />
+          <g transform={pupilTransform}>
+            <circle cx={118} cy={168} r={9} fill="#2d3142" />
+            <circle cx={115} cy={164} r={3} fill="#ffffff" />
+            <circle cx={202} cy={168} r={9} fill="#2d3142" />
+            <circle cx={199} cy={164} r={3} fill="#ffffff" />
+          </g>
         </g>
       );
     }
 
     return (
       <g>
-        <ellipse cx={118} cy={166} rx={14} ry={18} fill="#2d3142" />
-        <circle cx={113} cy={159} r={5} fill="#ffffff" />
-        <circle cx={122} cy={172} r={2.5} fill="#ffffff" opacity={0.85} />
-        <ellipse cx={202} cy={166} rx={14} ry={18} fill="#2d3142" />
-        <circle cx={197} cy={159} r={5} fill="#ffffff" />
-        <circle cx={206} cy={172} r={2.5} fill="#ffffff" opacity={0.85} />
+        <ellipse cx={118} cy={166} rx={17} ry={19} fill="#ffffff" stroke="#2d3142" strokeWidth={3.5} />
+        <ellipse cx={202} cy={166} rx={17} ry={19} fill="#ffffff" stroke="#2d3142" strokeWidth={3.5} />
+        <g transform={pupilTransform}>
+          <ellipse cx={118} cy={166} rx={10} ry={12} fill="#2d3142" />
+          <circle cx={114} cy={161} r={4} fill="#ffffff" />
+          <circle cx={121} cy={170} r={2} fill="#ffffff" opacity={0.85} />
+          <ellipse cx={202} cy={166} rx={10} ry={12} fill="#2d3142" />
+          <circle cx={198} cy={161} r={4} fill="#ffffff" />
+          <circle cx={205} cy={170} r={2} fill="#ffffff" opacity={0.85} />
+        </g>
       </g>
     );
   };
+
+  const rotY = (lx * 6).toFixed(2);
+  const rotX = (-ly * 4.5).toFixed(2);
 
   return (
     <svg
       viewBox="0 0 320 320"
       className={className}
+      style={{
+        transform: `perspective(800px) translateY(${talkBounce.toFixed(2)}px) rotateY(${rotY}deg) rotateX(${rotX}deg)`,
+      }}
       role="img"
       aria-label="VoxPuppet Avatar Preview"
     >
-      <g transform={`translate(0, ${talkBounce.toFixed(2)})`}>
-        <ellipse cx={160} cy={176} rx={112} ry={116} fill="#2d3142" />
-        <path d="M56 170 Q44 260 88 286 L232 286 Q276 260 264 170 Z" fill="#252838" />
+      <g>
+        <g transform={tr(-lx * 4, -ly * 2)}>
+          <ellipse cx={160} cy={176} rx={112} ry={116} fill="#2d3142" />
+          <path d="M56 170 Q44 260 88 286 L232 286 Q276 260 264 170 Z" fill="#252838" />
+        </g>
 
-        <circle cx={62} cy={174} r={18} fill="#ffe0cc" stroke="#2d3142" strokeWidth={4} />
-        <circle cx={258} cy={174} r={18} fill="#ffe0cc" stroke="#2d3142" strokeWidth={4} />
+        <g transform={tr(lx * 3, ly * 2)}>
+          <circle cx={62} cy={174} r={18} fill="#ffe0cc" stroke="#2d3142" strokeWidth={4} />
+          <circle cx={258} cy={174} r={18} fill="#ffe0cc" stroke="#2d3142" strokeWidth={4} />
+          <ellipse cx={160} cy={170} rx={98} ry={102} fill="#ffe6d5" stroke="#2d3142" strokeWidth={5} />
+          <ellipse cx={104} cy={194} rx={16} ry={9} fill="#ff8fa3" opacity={blushOpacity} />
+          <ellipse cx={216} cy={194} rx={16} ry={9} fill="#ff8fa3" opacity={blushOpacity} />
+        </g>
 
-        <ellipse cx={160} cy={170} rx={98} ry={102} fill="#ffe6d5" stroke="#2d3142" strokeWidth={5} />
-
-        <path
-          d="M64 148 Q74 66 160 64 Q246 66 256 148 Q228 118 202 132 Q186 98 160 124 Q134 98 118 132 Q92 118 64 148 Z"
-          fill="#3a3f5c"
-          stroke="#2d3142"
-          strokeWidth={4}
-          strokeLinejoin="round"
-        />
-
-        <ellipse cx={104} cy={194} rx={16} ry={9} fill="#ff8fa3" opacity={blushOpacity} />
-        <ellipse cx={216} cy={194} rx={16} ry={9} fill="#ff8fa3" opacity={blushOpacity} />
-
-        <g stroke="#2d3142" strokeWidth={5} strokeLinecap="round" fill="none">
+        <g transform={tr(lx * 5.5, ly * 3.5)} stroke="#2d3142" strokeWidth={5} strokeLinecap="round" fill="none">
           <path d={browPaths.left} />
           <path d={browPaths.right} />
         </g>
 
-        {renderEyes()}
+        <g transform={tr(lx * 5, ly * 3)}>{renderEyes()}</g>
 
-        <g transform="translate(160, 214)">{renderMouth()}</g>
+        <g transform={tr(lx * 4.5, ly * 3)}>
+          <g transform="translate(160, 214)">{renderMouth()}</g>
+        </g>
+
+        <g transform={tr(lx * 5.5, ly * 3)}>
+          <path
+            d="M64 148 Q74 66 160 64 Q246 66 256 148 Q228 118 202 132 Q186 98 160 124 Q134 98 118 132 Q92 118 64 148 Z"
+            fill="#3a3f5c"
+            stroke="#2d3142"
+            strokeWidth={4}
+            strokeLinejoin="round"
+          />
+        </g>
       </g>
     </svg>
   );
